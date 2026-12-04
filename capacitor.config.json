@@ -1,0 +1,8 @@
+{
+  "appId": "com.mixar.digitalconsole",
+  "appName": "MixAr Digital",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
