@@ -30,7 +30,6 @@ jobs:
           cp styles.css www/styles.css
           cp app.js www/app.js
           npm install --legacy-peer-deps
-          npm install @capacitor/browser --legacy-peer-deps
           rm -rf android
           npx cap add android
           npx cap sync android
