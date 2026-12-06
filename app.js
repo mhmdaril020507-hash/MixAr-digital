@@ -240,37 +240,7 @@
     if (graph && context) graph.panner.pan.setTargetAtTime(value / 100, context.currentTime, 0.015);
   }
 
-  function youtubeId(value) {
-    try {
-      const url = new URL(value);
-      if (url.hostname.includes('youtu.be')) return url.pathname.slice(1).split('/')[0];
-      if (url.hostname.includes('youtube.com') || url.hostname.includes('youtube-nocookie.com')) {
-        if (url.pathname === '/watch') return url.searchParams.get('v');
-        return url.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/)?.[1] || null;
-      }
-    } catch (_) { }
-    return null;
-  }
-
-  function loadYoutube() {
-    const input = $('#youtubeUrl');
-    const bgFrame = $('#bgYoutubeFrame');
-    const note = $('#youtubeNote');
-    if (!input || !bgFrame) return;
-
-    const urlVal = input.value.trim();
-    const id = youtubeId(urlVal);
-    if (!id || !/^[\w-]{11}$/.test(id)) {
-      notify('Masukkan link YouTube yang valid.');
-      input.focus();
-      return;
-    }
-
-    bgFrame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
-    if (note) note.textContent = 'Video dimuat di latar belakang.';
-    notify('Video YouTube latar belakang diperbarui.');
-  }
-
+  // Tangkap Tab Audio / Sistem untuk Channel 3
   async function captureTab() {
     if (!context) await startAudio();
     if (!context) return;
@@ -285,14 +255,17 @@
       const source = context.createMediaStreamSource(tabStream); source.connect(channels.get(3).input);
       channels.get(3).sources.push({ source, stream: tabStream, kind: 'tab' });
       const note = $('#youtubeNote');
-      if (note) note.textContent = 'TAB AUDIO CONNECTED · audio YouTube aktif di mixer';
-      notify('Tab audio tersambung ke channel YouTube.');
+      if (note) {
+        note.textContent = 'Audio browser/tab aktif di channel 3!';
+        note.style.color = '#c7fa54';
+      }
+      notify('Tab audio tersambung ke channel 3.');
       tabStream.getVideoTracks().forEach(track => track.addEventListener('ended', () => {
         tabStream?.getAudioTracks().forEach(audio => audio.stop()); tabStream = null;
         if (note) note.textContent = 'Tab audio disconnected.';
       }));
     } catch (error) {
-      notify(error.name === 'NotAllowedError' ? 'Berbagi tab dibatalkan.' : 'Tab audio gagal ditangkap. Coba Chrome atau Edge.');
+      notify(error.name === 'NotAllowedError' ? 'Berbagi tab dibatalkan.' : 'Tab audio gagal ditangkap.');
     }
   }
 
@@ -349,14 +322,46 @@
 
   $$('[data-action="mic"]').forEach(button => button.addEventListener('click', () => connectMic(Number(button.dataset.channel))));
 
-  const loadYoutubeBtn = $('#loadYoutube');
-  if (loadYoutubeBtn) loadYoutubeBtn.addEventListener('click', loadYoutube);
-
-  const youtubeUrlInput = $('#youtubeUrl');
-  if (youtubeUrlInput) youtubeUrlInput.addEventListener('keydown', event => { if (event.key === 'Enter') loadYoutube(); });
-
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
+
+  // In-App Browser Modal Handling
+  const browserDialog = $('#browserDialog');
+  const openBrowserModal = $('#openBrowserModal');
+  const closeBrowserDialog = $('#closeBrowserDialog');
+  const browserUrlInput = $('#browserUrlInput');
+  const goBrowserUrl = $('#goBrowserUrl');
+  const appBrowserFrame = $('#appBrowserFrame');
+
+  if (openBrowserModal && browserDialog) {
+    openBrowserModal.addEventListener('click', () => {
+      browserDialog.showModal();
+    });
+  }
+
+  if (closeBrowserDialog && browserDialog) {
+    closeBrowserDialog.addEventListener('click', () => {
+      browserDialog.close();
+    });
+  }
+
+  if (goBrowserUrl && browserUrlInput && appBrowserFrame) {
+    goBrowserUrl.addEventListener('click', () => {
+      let url = browserUrlInput.value.trim();
+      if (url) {
+        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+          url = 'https://' + url;
+        }
+        appBrowserFrame.src = url;
+      }
+    });
+
+    browserUrlInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        goBrowserUrl.click();
+      }
+    });
+  }
 
   const audioFileEl = $('#audioFile');
   if (audioFileEl) {
@@ -456,55 +461,3 @@
     if (playerUrl) URL.revokeObjectURL(playerUrl);
   });
 })();
-// Di dalam app.js (Logika penanganan Channel 3 / YouTube Capture)
-const captureTabBtn = document.getElementById('captureTab');
-const youtubeNote = document.getElementById('youtubeNote');
-
-if (captureTabBtn) {
-  captureTabBtn.addEventListener('click', async () => {
-    try {
-      // Meminta izin sistem untuk merekam audio tab/layar (Audio Routing Loopback)
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: true
-      });
-
-      if (audioContext && audioContext.state === 'suspended') {
-        await audioContext.resume();
-      }
-
-      // Membuat source node dari stream audio tangkapan layar/tab
-      const sourceNode = audioContext.createMediaStreamSource(stream);
-      
-      // Hubungkan ke gain node / fader Channel 3 yang sudah ada di app.js Anda
-      if (channels[3] && channels[3].gainNode) {
-        sourceNode.connect(channels[3].gainNode);
-        youtubeNote.textContent = "Audio YouTube berhasil terhubung ke Channel 3!";
-        youtubeNote.style.color = "#00ffcc";
-      }
-    } catch (err) {
-      console.error("Gagal melakukan capture audio:", err);
-      youtubeNote.textContent = "Gagal menangkap audio. Pastikan izin audio dicentang.";
-      youtubeNote.style.color = "#ff4444";
-    }
-  });
-}
-// Logika Pencarian YouTube langsung di Channel 3
-const searchBtn = document.getElementById('searchYoutubeBtn');
-const searchInput = document.getElementById('youtubeSearch');
-const bgFrame = document.getElementById('bgYoutubeFrame');
-
-if (searchBtn && searchInput && bgFrame) {
-  searchBtn.addEventListener('click', () => {
-    const query = searchInput.value.trim();
-    if (query) {
-      // Mengarahkan iframe latar belakang ke halaman hasil pencarian mobile YouTube
-      bgFrame.src = `https://m.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-      const note = document.getElementById('youtubeNote');
-      if (note) {
-        note.textContent = `Menampilkan hasil pencarian: "${query}"`;
-        note.style.color = "#00ffcc";
-      }
-    }
-  });
-}
