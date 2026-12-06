@@ -252,25 +252,13 @@
     return null;
   }
 
-    async function loadYoutube() {
+  function loadYoutube() {
     const input = $('#youtubeUrl');
-    const urlVal = input?.value.trim() || 'https://m.youtube.com';
-
-    // Jika dibuka di dalam APK Android (Capacitor)
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
-      await window.Capacitor.Plugins.Browser.open({
-        url: urlVal,
-        toolbarColor: '#181d22'
-      });
-      notify('Membuka YouTube di browser bawaan...');
-      return;
-    }
-
-    // Fallback jika dibuka lewat web browser biasa
     const bgFrame = $('#bgYoutubeFrame');
     const note = $('#youtubeNote');
     if (!input || !bgFrame) return;
 
+    const urlVal = input.value.trim();
     const id = youtubeId(urlVal);
     if (!id || !/^[\w-]{11}$/.test(id)) {
       notify('Masukkan link YouTube yang valid.');
@@ -282,7 +270,6 @@
     if (note) note.textContent = 'Video dimuat di latar belakang.';
     notify('Video YouTube latar belakang diperbarui.');
   }
-
 
   async function captureTab() {
     if (!context) await startAudio();
