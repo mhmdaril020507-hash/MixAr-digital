@@ -69,8 +69,10 @@ public class MainActivity extends AppCompatActivity {
                 if (url != null && !url.isEmpty()) {
                     dialogWebView.loadUrl(url);
                 }
+                // Paksa tampil, bawa ke lapisan teratas, dan berikan fokus interaksi
                 dialogWebView.setVisibility(View.VISIBLE);
                 dialogWebView.bringToFront();
+                dialogWebView.requestFocus();
             }
         });
     }
