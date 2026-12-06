@@ -14,7 +14,7 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView mainWebView;
     private WebView dialogWebView;
-    private View browserDialogContainer; // Referensi untuk kontainer modal pembungkus
+    private View browserDialogContainer; // Referensi untuk panel kontainer browser di atas
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -22,7 +22,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // 1. Inisialisasi WebView Utama (Aplikasi Mixer HTML/JS lokal)
+        // 1. Inisialisasi WebView Utama (Aplikasi Mixer HTML/JS lokal di bagian bawah)
         mainWebView = findViewById(R.id.mainWebView);
         if (mainWebView != null) {
             WebSettings settings = mainWebView.getSettings();
@@ -39,10 +39,10 @@ public class MainActivity extends AppCompatActivity {
             mainWebView.loadUrl("file:///android_asset/index.html");
         }
 
-        // Inisialisasi kontainer modal pembungkus browser
+        // Inisialisasi kontainer panel browser di atas
         browserDialogContainer = findViewById(R.id.browserDialog);
 
-        // 2. Inisialisasi WebView Dialog In-App Browser
+        // 2. Inisialisasi WebView Dialog In-App Browser (di bagian atas)
         dialogWebView = findViewById(R.id.dialogWebView);
         if (dialogWebView != null) {
             WebSettings dialogSettings = dialogWebView.getSettings();
@@ -69,10 +69,9 @@ public class MainActivity extends AppCompatActivity {
     @JavascriptInterface
     public void openBrowser(String url) {
         runOnUiThread(() -> {
-            // Tampilkan kontainer modal pembungkus terlebih dahulu
+            // Tampilkan panel browser di atas
             if (browserDialogContainer != null) {
                 browserDialogContainer.setVisibility(View.VISIBLE);
-                browserDialogContainer.bringToFront();
             }
 
             // Muat URL dan aktifkan fokus pada dialogWebView
@@ -89,7 +88,7 @@ public class MainActivity extends AppCompatActivity {
     @JavascriptInterface
     public void closeBrowser() {
         runOnUiThread(() -> {
-            // Sembunyikan kontainer modal pembungkus dan WebView di dalamnya
+            // Sembunyikan panel browser di atas
             if (browserDialogContainer != null) {
                 browserDialogContainer.setVisibility(View.GONE);
             }
@@ -99,14 +98,19 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    // Menangani tombol kembali fisik/navigasi Android agar menutup browser modal terlebih dahulu
+    // Menangani tombol kembali fisik/navigasi Android
     @Override
     public void onBackPressed() {
+        // Jika panel browser sedang terbuka dan halaman web di dalamnya bisa kembali, lakukan navigasi mundur di browser dulu
         if (browserDialogContainer != null && browserDialogContainer.getVisibility() == View.VISIBLE) {
-            // Jika modal browser sedang terbuka, sembunyikan kembali
-            browserDialogContainer.setVisibility(View.GONE);
-            if (dialogWebView != null) {
-                dialogWebView.setVisibility(View.GONE);
+            if (dialogWebView != null && dialogWebView.canGoBack()) {
+                dialogWebView.goBack();
+            } else {
+                // Jika sudah mentok, tutup panel browser
+                browserDialogContainer.setVisibility(View.GONE);
+                if (dialogWebView != null) {
+                    dialogWebView.setVisibility(View.GONE);
+                }
             }
         } else if (mainWebView != null && mainWebView.canGoBack()) {
             mainWebView.goBack();
