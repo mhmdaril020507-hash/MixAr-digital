@@ -12,19 +12,8 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- KONTROL ATAS: PANEL IN-APP BROWSER (DIRENDER OLEH NATIVE ANDROID DI VIEW INI) -->
-  <div id="browserDialog" style="display: none; width: 100%; height: 45vh; background: #14171b; color: #f2f4f5; border-bottom: 1px solid #3d464e; padding: 8px; box-sizing: border-box; flex-direction: column;">
-    <div style="display: flex; gap: 8px; align-items: center; width: 100%; margin-bottom: 6px;">
-      <input id="browserUrlInput" type="text" value="https://m.youtube.com" style="flex: 1; height: 32px; background: #0d0f12; border: 1px solid #3d464e; border-radius: 4px; color: #fff; padding: 0 10px; font-size: 12px; outline: none;">
-      <button id="goBrowserUrl" style="padding: 0 14px; height: 32px; background: #27321d; border: 1px solid #536538; color: var(--lime); border-radius: 4px; font: 10px var(--mono); cursor: pointer;">Cari</button>
-      <button id="closeBrowserDialog" style="width: 32px; height: 32px; background: none; border: none; color: #adb4bb; font-size: 20px; cursor: pointer;">×</button>
-    </div>
-    <!-- Wadah penampung interaksi WebView native Android -->
-    <div id="nativeBrowserContainer" style="width: 100%; flex: 1; background: #000; border-radius: 4px; overflow: hidden; position: relative;"></div>
-  </div>
-
-  <!-- KONTROL BAWAH: ANTARMUKA DIGITAL MIXER UTAMA -->
-  <main class="app-shell" style="height: 55vh; flex: 1;">
+  <!-- ANTARMUKA DIGITAL MIXER UTAMA (MENGIKUTI TAMPILAN PANEL BAWAH NATIVE) -->
+  <main class="app-shell" style="height: 100vh;">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Sigitalll Mixer home">
         <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
@@ -33,7 +22,7 @@
         <span class="brand-product">DIGITAL MIXER</span>
       </a>
       <div class="topbar-right">
-        <button class="icon-button" id="openBrowserModal" title="Buka Browser Web" style="width: auto; padding: 0 10px; border-radius: 4px;">Browser</button>
+        <button class="icon-button" id="openBrowserModal" title="Tampilkan Browser Web" style="width: auto; padding: 0 10px; border-radius: 4px;">Browser</button>
         <div class="engine-status"><span class="status-light" id="engineLight"></span><span id="engineStatus">ENGINE OFFLINE</span></div>
         <button class="icon-button help-button" id="helpButton" aria-label="Bantuan" title="Bantuan">?</button>
       </div>
