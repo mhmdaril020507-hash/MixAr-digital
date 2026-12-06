@@ -334,7 +334,7 @@
 
   if (openBrowserModal && browserDialog) {
     openBrowserModal.addEventListener('click', () => {
-      browserDialog.style.display = 'block'; // Tampilkan kontainer div modal
+      browserDialog.style.display = 'block';
       let url = browserUrlInput ? browserUrlInput.value.trim() : 'https://m.youtube.com';
       if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
         window.AndroidBridge.openBrowser(url);
@@ -344,7 +344,7 @@
 
   if (closeBrowserDialog && browserDialog) {
     closeBrowserDialog.addEventListener('click', () => {
-      browserDialog.style.display = 'none'; // Sembunyikan kontainer div modal
+      browserDialog.style.display = 'none';
       if (window.AndroidBridge && typeof window.AndroidBridge.closeBrowser === 'function') {
         window.AndroidBridge.closeBrowser();
       }
@@ -406,7 +406,7 @@
         if (player.paused) {
           await player.play();
           if (playPlayer) playPlayer.textContent = 'Ⅱ';
-          if (playPlayerState) playerState.textContent = 'PLAYING';
+          if (playerState) playerState.textContent = 'PLAYING'; // Diperbaiki dari playPlayerState menjadi playerState
         } else {
           player.pause();
           if (playPlayer) playPlayer.textContent = '▶';
