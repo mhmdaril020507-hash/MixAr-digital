@@ -325,13 +325,12 @@
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
 
-  // In-App Browser Modal Handling
+  // In-App Browser Modal Handling yang Diperbarui (Mencegah ERR_NAME_NOT_RESOLVED)
   const browserDialog = $('#browserDialog');
   const openBrowserModal = $('#openBrowserModal');
   const closeBrowserDialog = $('#closeBrowserDialog');
   const browserUrlInput = $('#browserUrlInput');
   const goBrowserUrl = $('#goBrowserUrl');
-  const appBrowserFrame = $('#appBrowserFrame');
 
   if (openBrowserModal && browserDialog) {
     openBrowserModal.addEventListener('click', () => {
@@ -345,14 +344,31 @@
     });
   }
 
-  if (goBrowserUrl && browserUrlInput && appBrowserFrame) {
+  if (goBrowserUrl && browserUrlInput) {
     goBrowserUrl.addEventListener('click', () => {
-      let url = browserUrlInput.value.trim();
-      if (url) {
-        if (!url.startsWith('http://') && !url.startsWith('https://')) {
-          url = 'https://' + url;
+      let inputVal = browserUrlInput.value.trim();
+      if (inputVal) {
+        let targetUrl = inputVal;
+        // Jika input diawali http/https, gunakan langsung
+        if (inputVal.startsWith('http://') || inputVal.startsWith('https://')) {
+          targetUrl = inputVal;
+        } 
+        // Jika mengandung ekstensi domain (seperti .com), tambahkan https://
+        else if (inputVal.includes('.') && !inputVal.includes(' ')) {
+          targetUrl = 'https://' + inputVal;
+        } 
+        // Jika berupa kata kunci bebas (seperti "lagu"), arahkan ke mesin pencari YouTube/DuckDuckGo mobile
+        else {
+          targetUrl = `https://m.youtube.com/results?search_query=${encodeURIComponent(inputVal)}`;
         }
-        appBrowserFrame.src = url;
+
+        // Jika dijalankan di aplikasi Android Native WebView (melalui fungsi bridge Java)
+        if (window.AndroidBridge && typeof window.AndroidBridge.loadUrl === 'function') {
+          window.AndroidBridge.loadUrl(targetUrl);
+        } else {
+          // Fallback untuk pengujian web biasa
+          notify(`Membuka: ${targetUrl}`);
+        }
       }
     });
 
@@ -418,7 +434,7 @@
       const playPlayer = $('#playPlayer');
       const playerState = $('#playerState');
       if (playPlayer) playPlayer.textContent = '▶';
-      if (playerState) playerState.textContent = 'PLAYBACK COMPLETE';
+      if (playerState) playState.textContent = 'PLAYBACK COMPLETE';
     });
   }
 
