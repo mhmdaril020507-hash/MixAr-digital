@@ -456,3 +456,36 @@
     if (playerUrl) URL.revokeObjectURL(playerUrl);
   });
 })();
+// Di dalam app.js (Logika penanganan Channel 3 / YouTube Capture)
+const captureTabBtn = document.getElementById('captureTab');
+const youtubeNote = document.getElementById('youtubeNote');
+
+if (captureTabBtn) {
+  captureTabBtn.addEventListener('click', async () => {
+    try {
+      // Meminta izin sistem untuk merekam audio tab/layar (Audio Routing Loopback)
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true
+      });
+
+      if (audioContext && audioContext.state === 'suspended') {
+        await audioContext.resume();
+      }
+
+      // Membuat source node dari stream audio tangkapan layar/tab
+      const sourceNode = audioContext.createMediaStreamSource(stream);
+      
+      // Hubungkan ke gain node / fader Channel 3 yang sudah ada di app.js Anda
+      if (channels[3] && channels[3].gainNode) {
+        sourceNode.connect(channels[3].gainNode);
+        youtubeNote.textContent = "Audio YouTube berhasil terhubung ke Channel 3!";
+        youtubeNote.style.color = "#00ffcc";
+      }
+    } catch (err) {
+      console.error("Gagal melakukan capture audio:", err);
+      youtubeNote.textContent = "Gagal menangkap audio. Pastikan izin audio dicentang.";
+      youtubeNote.style.color = "#ff4444";
+    }
+  });
+}
