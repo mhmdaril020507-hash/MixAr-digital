@@ -489,3 +489,22 @@ if (captureTabBtn) {
     }
   });
 }
+// Logika Pencarian YouTube langsung di Channel 3
+const searchBtn = document.getElementById('searchYoutubeBtn');
+const searchInput = document.getElementById('youtubeSearch');
+const bgFrame = document.getElementById('bgYoutubeFrame');
+
+if (searchBtn && searchInput && bgFrame) {
+  searchBtn.addEventListener('click', () => {
+    const query = searchInput.value.trim();
+    if (query) {
+      // Mengarahkan iframe latar belakang ke halaman hasil pencarian mobile YouTube
+      bgFrame.src = `https://m.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+      const note = document.getElementById('youtubeNote');
+      if (note) {
+        note.textContent = `Menampilkan hasil pencarian: "${query}"`;
+        note.style.color = "#00ffcc";
+      }
+    }
+  });
+}
