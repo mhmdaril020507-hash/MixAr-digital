@@ -1,4 +1,4 @@
-name: Build Android APK
+Name: Build Android APK
 
 on:
   push:
@@ -27,6 +27,8 @@ jobs:
         run: |
           mkdir -p www
           cp index.html www/index.html
+          cp styles.css www/styles.css
+          cp app.js www/app.js
           npm install
           rm -rf android
           npx cap add android
