@@ -26,15 +26,18 @@ html, body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: radial-gradient(ellipse at 48% -22%, #222930 0, transparent 46%), var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
 }
 
+/* ========================================================================== */
+/* SPLIT SCREEN APP SHELL (BROWSER DI ATAS, MIXER DI BAWAH)                   */
+/* ========================================================================== */
 .app-shell {
   width: 100%;
   height: 100vh;
-  padding: 0 24px;
+  padding: 0 16px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -44,7 +47,7 @@ html, body {
 /* TOPBAR & INTRO                                                             */
 /* ========================================================================== */
 .topbar {
-  height: 60px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -55,20 +58,20 @@ html, body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   color: inherit;
   text-decoration: none;
 }
 
 .brand-mark {
-  height: 25px;
+  height: 22px;
   display: flex;
   gap: 3px;
   align-items: center;
 }
 
 .brand-mark span {
-  width: 4px;
+  width: 3.5px;
   border-radius: 4px;
   background: var(--lime);
   display: block;
@@ -76,19 +79,19 @@ html, body {
 
 .brand-mark span:nth-child(1),
 .brand-mark span:nth-child(4) {
-  height: 10px;
+  height: 8px;
 }
 
 .brand-mark span:nth-child(2) {
-  height: 23px;
+  height: 20px;
 }
 
 .brand-mark span:nth-child(3) {
-  height: 16px;
+  height: 14px;
 }
 
 .brand-name {
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 800;
   letter-spacing: -1px;
 }
@@ -98,14 +101,14 @@ html, body {
 }
 
 .brand-divider {
-  height: 20px;
+  height: 16px;
   width: 1px;
   background: #343a40;
-  margin: 0 5px;
+  margin: 0 4px;
 }
 
 .brand-product {
-  font: 10px var(--mono);
+  font: 9px var(--mono);
   letter-spacing: 1.15px;
   color: #8a929b;
 }
@@ -117,38 +120,38 @@ html, body {
 }
 
 .topbar-right {
-  gap: 19px;
+  gap: 14px;
 }
 
 .engine-status {
-  font: 10px var(--mono);
+  font: 9px var(--mono);
   letter-spacing: .8px;
   color: #969da5;
-  gap: 8px;
+  gap: 6px;
 }
 
 .status-light,
 .live-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: #50565c;
 }
 
 .status-light.active {
   background: var(--lime);
-  box-shadow: 0 0 11px #c7fa5470;
+  box-shadow: 0 0 9px #c7fa5470;
 }
 
 .icon-button {
-  height: 27px;
-  width: 27px;
+  height: 25px;
+  width: 25px;
   border: 1px solid #3b424a;
   border-radius: 50%;
   color: #adb4bb;
   background: transparent;
-  font: 500 13px var(--sans);
+  font: 500 12px var(--sans);
   cursor: pointer;
 }
 
@@ -156,31 +159,31 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  padding: 12px 0;
+  padding: 8px 0;
   flex-shrink: 0;
 }
 
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   color: #9ba3aa;
-  font: 10px var(--mono);
+  font: 9px var(--mono);
   letter-spacing: 1.25px;
 }
 
 .live-dot {
   background: var(--lime);
-  box-shadow: 0 0 9px #c7fa5466;
-  width: 6px;
-  height: 6px;
+  box-shadow: 0 0 8px #c7fa5466;
+  width: 5px;
+  height: 5px;
 }
 
 h1 {
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1.15;
-  letter-spacing: -2px;
-  margin: 4px 0 2px;
+  letter-spacing: -1.5px;
+  margin: 3px 0 2px;
   font-weight: 700;
 }
 
@@ -191,62 +194,62 @@ h1 span {
 .intro-copy {
   margin: 0;
   color: #969da5;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .master-card {
-  min-width: 350px;
-  height: 68px;
+  min-width: 310px;
+  height: 56px;
   border: 1px solid #32383e;
   background: linear-gradient(115deg, #1c2025, #171a1e);
-  border-radius: 7px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
-  padding: 0 15px 0 17px;
-  gap: 18px;
+  padding: 0 12px 0 14px;
+  gap: 14px;
 }
 
 .master-card-copy {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 118px;
+  min-width: 100px;
 }
 
 .master-overline {
-  font: 9px var(--mono);
+  font: 8px var(--mono);
   letter-spacing: .9px;
   color: #89919a;
 }
 
 .master-card-copy strong {
-  font: 500 18px var(--mono);
+  font: 500 15px var(--mono);
   letter-spacing: -.6px;
 }
 
 .master-card-copy strong small {
-  font-size: 9px;
+  font-size: 8px;
   color: #9ca4ac;
 }
 
 .master-caption {
-  font-size: 8px;
+  font-size: 7.5px;
   color: #727a82;
 }
 
 .master-mini-meter {
-  height: 35px;
+  height: 28px;
   display: flex;
-  gap: 4px;
+  gap: 3px;
   align-items: flex-end;
   margin-left: auto;
 }
 
 .mini-meter {
-  width: 5px;
-  height: 35px;
+  width: 4px;
+  height: 28px;
   background: #282e33;
-  border-radius: 3px;
+  border-radius: 2px;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -257,23 +260,23 @@ h1 span {
   width: 100%;
   height: 0;
   background: linear-gradient(to top, #68d98b 0 68%, #d6f455 82%, #ff7a52 100%);
-  border-radius: 3px;
+  border-radius: 2px;
   transition: height .08s;
 }
 
 .master-power {
-  height: 44px;
-  min-width: 104px;
+  height: 38px;
+  min-width: 90px;
   border: 1px solid #536538;
   background: #27321d;
   color: var(--lime);
-  border-radius: 5px;
-  font: 10px var(--mono);
+  border-radius: 4px;
+  font: 9px var(--mono);
   letter-spacing: .55px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   cursor: pointer;
   transition: .2s;
 }
@@ -288,7 +291,7 @@ h1 span {
 }
 
 .power-glyph {
-  font-size: 14px;
+  font-size: 12px;
 }
 
 /* ========================================================================== */
@@ -296,32 +299,32 @@ h1 span {
 /* ========================================================================== */
 .console {
   border: 1px solid #3d464e;
-  border-radius: 7px;
+  border-radius: 6px;
   background: #181d22;
   overflow: hidden;
-  box-shadow: 0 17px 50px #0003;
+  box-shadow: 0 12px 40px #0003;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .console-topline {
-  height: 38px;
+  height: 32px;
   border-bottom: 1px solid #363e46;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 17px;
+  padding: 0 14px;
   flex-shrink: 0;
 }
 
 .console-label {
   display: flex;
   align-items: center;
-  gap: 11px;
-  font: 10px var(--mono);
+  gap: 9px;
+  font: 9px var(--mono);
   letter-spacing: 1px;
   color: #bbc1c7;
 }
@@ -333,28 +336,28 @@ h1 span {
 .channel-count {
   color: #727b83;
   border-left: 1px solid #383e44;
-  padding-left: 11px;
-  font-size: 9px;
+  padding-left: 9px;
+  font-size: 8.5px;
 }
 
 .console-actions {
   display: flex;
   align-items: center;
-  gap: 17px;
+  gap: 14px;
 }
 
 .shortcut-hint {
-  font-size: 10px;
+  font-size: 9px;
   color: #717981;
 }
 
 .reset-button {
-  padding: 5px 8px;
+  padding: 4px 7px;
   background: transparent;
   border: 1px solid #343b41;
   border-radius: 3px;
   color: #a9b0b6;
-  font: 9px var(--mono);
+  font: 8.5px var(--mono);
   letter-spacing: .3px;
   cursor: pointer;
 }
@@ -365,8 +368,8 @@ h1 span {
 }
 
 .reset-button span {
-  font-size: 13px;
-  margin-right: 4px;
+  font-size: 11px;
+  margin-right: 3px;
 }
 
 .channel-grid {
@@ -379,9 +382,9 @@ h1 span {
 .channel-strip {
   position: relative;
   min-width: 0;
-  padding: 12px 12px 0;
+  padding: 10px 10px 0;
   background: linear-gradient(180deg, #2b3137, #22272c);
-  border-right: 4px solid #181d22;
+  border-right: 3px solid #181d22;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -400,7 +403,7 @@ h1 span {
 /* HEADER & TOP CONTROLS                                                      */
 /* ========================================================================== */
 .strip-header {
-  height: 28px;
+  height: 24px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -410,25 +413,25 @@ h1 span {
 .strip-header > div {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .channel-number {
-  font: 10px var(--mono);
+  font: 9px var(--mono);
   color: #9aa2aa;
 }
 
 .strip-header h2 {
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: .55px;
   margin: 0;
   font-weight: 700;
 }
 
 .source-tag {
-  padding: 3px 5px;
+  padding: 2px 4px;
   border-radius: 2px;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   letter-spacing: .45px;
 }
 
@@ -448,21 +451,21 @@ h1 span {
 }
 
 .source-control {
-  height: 64px;
+  height: 52px;
   flex-shrink: 0;
 }
 
 .source-button {
   width: 100%;
-  height: 50px;
+  height: 42px;
   border: 1px solid #454e57;
   background: #20252b;
   border-radius: 4px;
-  padding: 0 8px;
+  padding: 0 6px;
   display: flex;
   align-items: center;
   text-align: left;
-  gap: 8px;
+  gap: 6px;
   color: var(--text);
   cursor: pointer;
 }
@@ -473,31 +476,31 @@ h1 span {
 }
 
 .source-icon {
-  height: 26px;
-  width: 26px;
+  height: 22px;
+  width: 22px;
   border: 1px solid #384034;
-  border-radius: 4px;
+  border-radius: 3px;
   display: grid;
   place-items: center;
   color: var(--lime);
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .source-button > span:nth-child(2) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .source-button b {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .source-button small {
-  font-size: 8px;
+  font-size: 7.5px;
   color: #9aa2aa;
   white-space: nowrap;
   overflow: hidden;
@@ -507,11 +510,11 @@ h1 span {
 .connect-arrow {
   color: #adb69e;
   margin-left: auto;
-  font-size: 14px;
+  font-size: 12px;
 }
 
 /* ========================================================================== */
-/* VOICE FX KNOBS (CHANNEL 1 & 2) - BERURUTAN KE BAWAH                        */
+/* VOICE FX KNOBS (CHANNEL 1 & 2)                                             */
 /* ========================================================================== */
 .fx-section {
   flex-shrink: 0;
@@ -522,24 +525,24 @@ h1 span {
   justify-content: space-between;
   align-items: center;
   color: #fff;
-  font: 9px var(--mono);
+  font: 8.5px var(--mono);
   letter-spacing: .8px;
 }
 
 .fx-badge {
   border: 1px solid #48525b;
   border-radius: 3px;
-  padding: 2px 4px;
+  padding: 1px 3px;
   color: #fff;
-  font-size: 7px;
+  font-size: 6.5px;
 }
 
 .fx-section .knob-row {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 4px;
+  margin-top: 4px;
 }
 
 .fx-section .knob-control {
@@ -549,7 +552,7 @@ h1 span {
   align-items: center;
   cursor: ns-resize;
   position: relative;
-  padding: 0 6px;
+  padding: 0 4px;
 }
 
 .knob-control input {
@@ -567,17 +570,17 @@ h1 span {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   width: 100%;
 }
 
 .knob {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: linear-gradient(145deg, #424a52, #21262c);
   border: 1px solid #5d6771;
-  box-shadow: 2px 3px 5px #0008, inset 0 1px #707b86;
+  box-shadow: 2px 3px 4px #0008, inset 0 1px #707b86;
   display: block;
   position: relative;
   transform: rotate(var(--knob-angle));
@@ -587,34 +590,34 @@ h1 span {
 .knob:before {
   content: '';
   position: absolute;
-  top: 3px;
-  left: 14px;
-  width: 2px;
-  height: 7px;
+  top: 2px;
+  left: 12px;
+  width: 1.5px;
+  height: 6px;
   border-radius: 2px;
   background: var(--lime);
-  box-shadow: 0 0 5px #c7fa5480;
+  box-shadow: 0 0 4px #c7fa5480;
 }
 
 .knob i {
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   background: #171b20;
   border: 1px solid #727c86;
   border-radius: 50%;
-  left: 13px;
-  top: 13px;
+  left: 12px;
+  top: 12px;
 }
 
 .knob-name {
-  font: 10px var(--mono);
+  font: 9px var(--mono);
   letter-spacing: .4px;
   color: #b3bac2;
 }
 
 .knob-control output {
-  font: 12px var(--mono);
+  font: 10.5px var(--mono);
   color: #9aa2aa;
 }
 
@@ -622,7 +625,7 @@ h1 span {
 /* MEDIA & MASTER TOP SECTIONS                                                */
 /* ========================================================================== */
 .media-source {
-  height: 128px;
+  height: 100px;
   flex-shrink: 0;
 }
 
@@ -631,54 +634,18 @@ h1 span {
   color: #9aa2aa;
   font: 8px var(--mono);
   letter-spacing: .55px;
-  margin-bottom: 4px;
-}
-
-.url-row {
-  display: flex;
-  gap: 4px;
-}
-
-.url-row input {
-  min-width: 0;
-  width: 100%;
-  height: 24px;
-  background: #171b20;
-  border: 1px solid #4a545e;
-  border-radius: 3px;
-  color: #dde1e3;
-  padding: 0 6px;
-  font: 9px var(--sans);
-  outline: none;
-}
-
-.url-row input:focus {
-  border-color: #6d9996;
-}
-
-.url-row input::placeholder {
-  color: #727c86;
-}
-
-.url-row button {
-  width: 26px;
-  flex: none;
-  background: #25352f;
-  border: 1px solid #40574b;
-  border-radius: 3px;
-  color: var(--lime);
-  cursor: pointer;
+  margin-bottom: 3px;
 }
 
 .capture-button {
   width: 100%;
-  height: 22px;
-  margin-top: 5px;
+  height: 20px;
+  margin-top: 4px;
   border: 1px solid #405647;
   background: #222f27;
   color: #c8ef91;
   border-radius: 3px;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   letter-spacing: .15px;
   cursor: pointer;
 }
@@ -689,27 +656,27 @@ h1 span {
 
 .capture-note {
   display: block;
-  font-size: 7px;
+  font-size: 6.5px;
   color: #8e9892;
-  margin-top: 3px;
+  margin-top: 2px;
   line-height: 1.1;
 }
 
 .player-source {
-  height: 108px;
+  height: 94px;
   flex-shrink: 0;
 }
 
 .file-drop {
-  height: 40px;
+  height: 34px;
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border: 1px dashed #4e5964;
   background: #21262d;
   border-radius: 3px;
-  padding: 0 6px;
+  padding: 0 5px;
   cursor: pointer;
 }
 
@@ -719,18 +686,18 @@ h1 span {
 
 .file-icon {
   color: var(--cyan);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .file-drop > span:nth-child(2) {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 
 .file-drop b {
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -738,7 +705,7 @@ h1 span {
 }
 
 .file-drop small {
-  font-size: 7px;
+  font-size: 6.5px;
   color: #9aa2aa;
 }
 
@@ -750,18 +717,18 @@ h1 span {
 .player-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 5px;
+  margin-top: 4px;
 }
 
 .player-controls button {
-  height: 20px;
-  width: 22px;
+  height: 18px;
+  width: 20px;
   background: #262c33;
   border: 1px solid #4e5964;
   border-radius: 3px;
   color: #d1d7d8;
-  font-size: 8px;
+  font-size: 7.5px;
   cursor: pointer;
 }
 
@@ -774,7 +741,7 @@ h1 span {
 }
 
 .progress-track {
-  height: 3px;
+  height: 2.5px;
   background: #171b20;
   border-radius: 3px;
   overflow: hidden;
@@ -787,20 +754,13 @@ h1 span {
   display: block;
 }
 
-.player-time {
-  display: flex;
-  justify-content: space-between;
-  color: #9aa2aa;
-  font: 7px var(--mono);
-  margin-top: 2px;
-}
-
+.player-time,
 .player-extra {
   display: flex;
   justify-content: space-between;
   color: #9aa2aa;
-  font: 7px var(--mono);
-  margin-top: 4px;
+  font: 6.5px var(--mono);
+  margin-top: 2px;
 }
 
 .player-state {
@@ -808,76 +768,72 @@ h1 span {
 }
 
 .master-routing {
-  height: 50px;
+  height: 42px;
   margin-top: 1px;
   border: 1px solid #373d31;
   background: #20251d;
-  border-radius: 4px;
+  border-radius: 3px;
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  gap: 7px;
+  padding: 0 7px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .routing-icon {
   display: grid;
   place-items: center;
-  height: 26px;
-  width: 26px;
-  border-radius: 4px;
+  height: 22px;
+  width: 22px;
+  border-radius: 3px;
   color: var(--lime);
   background: #303922;
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .master-routing > span:nth-child(2) {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .master-routing b {
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   color: #dce5d2;
   letter-spacing: .4px;
 }
 
 .master-routing small {
-  font-size: 7px;
+  font-size: 6.5px;
   color: #858e7c;
 }
 
 .route-light {
   margin-left: auto;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: #718343;
-  box-shadow: 0 0 7px #a5db4b55;
+  box-shadow: 0 0 6px #a5db4b55;
 }
 
 /* ========================================================================== */
-/* MEDIA SPACER & KESEJAJARAN FADER                                           */
+/* MEDIA SPACER & FADER KESEJARAN                                             */
 /* ========================================================================== */
-.media-spacer {
-  flex: 1 1 auto;
-  min-height: 4px;
-}
-
+.media-spacer,
 .media-spacer-channel {
   flex: 1 1 auto;
-  min-height: 4px;
+  min-height: 2px;
 }
 
 .fader-with-meter {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
-  height: clamp(270px, 38vh, 380px);
-  padding-bottom: 10px;
-  padding-top: 4px;
+  height: clamp(210px, 32vh, 320px);
+  padding-bottom: 8px;
+  padding-top: 2px;
 }
 
 .fader-area {
@@ -893,20 +849,20 @@ h1 span {
   display: flex;
   justify-content: center;
   align-items: center;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   color: #fff;
   letter-spacing: .35px;
   flex-shrink: 0;
-  margin-bottom: 15px;
+  margin-bottom: 10px;
 }
 
 .fader-readout output {
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   color: #d2d8df;
 }
 
 /* ========================================================================== */
-/* REL FADER, GARIS SKALA RAPI & ANGKA dB                                     */
+/* FADER CONTROL & SKALA                                                      */
 /* ========================================================================== */
 .fader-control {
   flex: 1;
@@ -921,7 +877,7 @@ h1 span {
       transparent 1px,
       transparent calc((100% - 1px) / 10)
     );
-  background-size: 38px 100%;
+  background-size: 34px 100%;
   background-position: center top;
   background-repeat: no-repeat;
 }
@@ -933,7 +889,7 @@ h1 span {
   transform: translateX(-50%);
   top: 12%;
   height: 24%;
-  width: 36px;
+  width: 32px;
   pointer-events: none;
   z-index: 0;
   background-image: radial-gradient(rgba(255, 255, 255, 0.35) 1px, transparent 1px);
@@ -949,7 +905,7 @@ h1 span {
   transform: translateX(-50%);
   top: 0;
   bottom: 0;
-  width: 7px;
+  width: 6px;
   background: linear-gradient(90deg, #111316 0%, #262a30 50%, #14171a 100%);
   border-radius: 99px;
   box-shadow: 
@@ -979,10 +935,10 @@ h1 span {
   position: absolute;
   z-index: 3;
   left: 50%;
-  top: calc((100 - var(--fader, 78)) * 1% - 22px);
+  top: calc((100 - var(--fader, 78)) * 1% - 18px);
   transform: translateX(-50%);
-  width: 30px;
-  height: 44px;
+  width: 26px;
+  height: 38px;
   border-radius: 3px;
   background: 
     linear-gradient(180deg, 
@@ -1005,10 +961,10 @@ h1 span {
   border-left: 1px solid #454c54;
   border-right: 1px solid #1e2226;
   box-shadow: 
-    4px 6px 10px rgba(0, 0, 0, 0.75),
-    1px 2px 3px rgba(0, 0, 0, 0.9),
-    inset 0 3px 4px rgba(255, 255, 255, 0.22),
-    inset 0 -4px 6px rgba(0, 0, 0, 0.85);
+    3px 5px 8px rgba(0, 0, 0, 0.75),
+    1px 1px 2px rgba(0, 0, 0, 0.9),
+    inset 0 2px 3px rgba(255, 255, 255, 0.22),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.85);
 }
 
 .fader-cap i {
@@ -1018,16 +974,16 @@ h1 span {
   right: 1px;
   top: 50%;
   transform: translateY(-50%);
-  height: 2.5px;
+  height: 2px;
   background: #f0f4f8;
-  box-shadow: 0 0 3px rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 2px rgba(255, 255, 255, 0.6);
 }
 
 .fader-scale {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(50% + 22px);
+  left: calc(50% + 18px);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1036,7 +992,7 @@ h1 span {
 }
 
 .fader-scale span {
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   color: #cfd5dc;
   line-height: 1;
   letter-spacing: -0.4px;
@@ -1057,7 +1013,7 @@ h1 span {
 /* METER AREA                                                                 */
 /* ========================================================================== */
 .meter-area {
-  width: 14px;
+  width: 12px;
   height: 100%;
   flex-shrink: 0;
   display: flex;
@@ -1070,7 +1026,7 @@ h1 span {
   width: 100%;
   height: 100%;
   display: flex;
-  gap: 3px;
+  gap: 2px;
 }
 
 .meter-track,
@@ -1109,13 +1065,13 @@ h1 span {
   top: 0;
   left: 0;
   right: 0;
-  height: 4px;
+  height: 3.5px;
   background: #38322b;
 }
 
 .clip-light.clipping {
   background: #ff453e;
-  box-shadow: 0 0 8px #ff453e;
+  box-shadow: 0 0 6px #ff453e;
 }
 
 /* ========================================================================== */
@@ -1123,28 +1079,28 @@ h1 span {
 /* ========================================================================== */
 .strip-bottom {
   margin-top: 0;
-  padding: 8px 0;
+  padding: 6px 0;
   border-top: 1px solid #3c454f;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .pan-control {
-  width: 36%;
+  width: 38%;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   color: #fff;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   letter-spacing: .4px;
 }
 
 .pan-control input {
   appearance: none;
-  height: 3px;
+  height: 2.5px;
   background: linear-gradient(90deg, #323a44 0 49%, var(--lime) 49% 51%, #323a44 51%);
   border-radius: 2px;
   width: 100%;
@@ -1154,34 +1110,34 @@ h1 span {
 
 .pan-control input::-webkit-slider-thumb {
   appearance: none;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   background: #d8dfdf;
   border: 1px solid #6b7376;
   border-radius: 50%;
-  box-shadow: 0 1px 3px #000;
+  box-shadow: 0 1px 2px #000;
 }
 
 .pan-control output {
   text-align: center;
   color: #b3bac2;
-  font: 7px var(--mono);
+  font: 6.5px var(--mono);
 }
 
 .channel-buttons {
   display: flex;
-  gap: 4px;
+  gap: 3px;
 }
 
 .mix-toggle {
-  height: 23px;
-  min-width: 36px;
-  padding: 0 5px;
+  height: 20px;
+  min-width: 32px;
+  padding: 0 4px;
   background: #20262c;
   border: 1px solid #4a545e;
   border-radius: 3px;
   color: #b3bac2;
-  font: 7px var(--mono);
+  font: 6.5px var(--mono);
   cursor: pointer;
 }
 
@@ -1204,9 +1160,9 @@ h1 span {
 .master-bottom .master-pan-label {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   color: #929a8b;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
 }
 
 .master-pan-label span:last-child {
@@ -1219,30 +1175,30 @@ h1 span {
 }
 
 .strip-footer {
-  height: 26px;
-  margin: 0 -12px;
-  padding: 0 12px;
+  height: 22px;
+  margin: 0 -10px;
+  padding: 0 10px;
   background: #1b2127;
   border-top: 1px solid #363e46;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   color: #9aa2aa;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   letter-spacing: .5px;
   flex-shrink: 0;
 }
 
 .footer-dot {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: #737c86;
 }
 
 .master-footer-dot {
   background: var(--lime);
-  box-shadow: 0 0 6px #c7fa5470;
+  box-shadow: 0 0 5px #c7fa5470;
 }
 
 .footer-right {
@@ -1251,19 +1207,19 @@ h1 span {
 }
 
 .page-footer {
-  height: 36px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   color: #727c86;
-  font: 8px var(--mono);
+  font: 7.5px var(--mono);
   letter-spacing: .55px;
   flex-shrink: 0;
 }
 
 .page-footer b {
   color: #a7af9c;
-  padding: 0 4px;
+  padding: 0 3px;
 }
 
 .footer-center {
@@ -1272,12 +1228,12 @@ h1 span {
 
 .footer-center i {
   display: inline-block;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: var(--lime);
-  margin-right: 6px;
-  box-shadow: 0 0 6px #c7fa5470;
+  margin-right: 5px;
+  box-shadow: 0 0 5px #c7fa5470;
 }
 
 /* ========================================================================== */
@@ -1285,15 +1241,15 @@ h1 span {
 /* ========================================================================== */
 .toast {
   position: fixed;
-  bottom: 24px;
+  bottom: 20px;
   left: 50%;
   transform: translate(-50%, 20px);
   background: #20262c;
   border: 1px solid #5d6771;
   color: #e6ebea;
-  padding: 11px 17px;
+  padding: 10px 15px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 11px;
   box-shadow: 0 8px 30px #0008;
   opacity: 0;
   pointer-events: none;
@@ -1308,12 +1264,12 @@ h1 span {
 }
 
 dialog {
-  width: min(480px, calc(100% - 28px));
+  width: min(460px, calc(100% - 24px));
   padding: 0;
   background: #1c2228;
   color: var(--text);
   border: 1px solid #4a545e;
-  border-radius: 7px;
+  border-radius: 6px;
   box-shadow: 0 20px 80px #000b;
 }
 
@@ -1323,7 +1279,7 @@ dialog::backdrop {
 }
 
 dialog form {
-  padding: 27px 30px 25px;
+  padding: 24px 26px 22px;
   position: relative;
 }
 
@@ -1332,21 +1288,21 @@ dialog .eyebrow {
 }
 
 dialog h2 {
-  font-size: 24px;
+  font-size: 22px;
   letter-spacing: -.8px;
-  margin: 9px 0 15px;
+  margin: 8px 0 12px;
 }
 
 dialog ol {
-  padding-left: 19px;
+  padding-left: 18px;
   color: #c5cbd0;
-  font-size: 12px;
-  line-height: 1.8;
+  font-size: 11.5px;
+  line-height: 1.7;
 }
 
 dialog li {
   padding-left: 4px;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 dialog b {
@@ -1354,34 +1310,34 @@ dialog b {
 }
 
 dialog .dialog-note {
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 10.5px;
+  line-height: 1.5;
   color: #a0a8b0;
-  padding: 10px;
+  padding: 9px;
   background: #252c34;
   border-left: 2px solid #8ba74d;
 }
 
 .dialog-close {
   position: absolute;
-  right: 15px;
-  top: 12px;
+  right: 14px;
+  top: 10px;
   background: none;
   border: 0;
   color: #b3bac2;
-  font-size: 24px;
+  font-size: 22px;
   cursor: pointer;
 }
 
 .dialog-ok {
   width: 100%;
-  margin-top: 7px;
-  height: 37px;
+  margin-top: 6px;
+  height: 34px;
   background: var(--lime);
   border: 0;
   border-radius: 3px;
   color: #18200e;
-  font: 10px var(--mono);
+  font: 9.5px var(--mono);
   letter-spacing: .7px;
   cursor: pointer;
 }
@@ -1402,9 +1358,9 @@ dialog .dialog-note {
   background: transparent;
   border: none;
   color: var(--lime);
-  font-size: 9px;
-  width: 20px;
-  height: 18px;
+  font-size: 8.5px;
+  width: 18px;
+  height: 16px;
   cursor: pointer;
   display: grid;
   place-items: center;
