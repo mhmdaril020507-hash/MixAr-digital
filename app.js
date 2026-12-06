@@ -325,7 +325,7 @@
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
 
-  // --- IN-APP BROWSER MODAL HANDLING (DIBUNGKUS DENGAN ANDROID BRIDGE) ---
+  // --- IN-APP BROWSER MODAL HANDLING (DISESUAIKAN DENGAN DIV OVERLAY) ---
   const browserDialog = $('#browserDialog');
   const openBrowserModal = $('#openBrowserModal');
   const closeBrowserDialog = $('#closeBrowserDialog');
@@ -334,9 +334,8 @@
 
   if (openBrowserModal && browserDialog) {
     openBrowserModal.addEventListener('click', () => {
-      browserDialog.showModal();
+      browserDialog.style.display = 'block'; // Tampilkan kontainer div modal
       let url = browserUrlInput ? browserUrlInput.value.trim() : 'https://m.youtube.com';
-      // Panggil fungsi native Android untuk menampilkan WebView dialog
       if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
         window.AndroidBridge.openBrowser(url);
       }
@@ -345,8 +344,7 @@
 
   if (closeBrowserDialog && browserDialog) {
     closeBrowserDialog.addEventListener('click', () => {
-      browserDialog.close();
-      // Panggil fungsi native Android untuk menyembunyikan WebView dialog
+      browserDialog.style.display = 'none'; // Sembunyikan kontainer div modal
       if (window.AndroidBridge && typeof window.AndroidBridge.closeBrowser === 'function') {
         window.AndroidBridge.closeBrowser();
       }
@@ -366,7 +364,6 @@
           targetUrl = `https://m.youtube.com/results?search_query=${encodeURIComponent(inputVal)}`;
         }
 
-        // Kirim perintah buka URL ke WebView native Android
         if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
           window.AndroidBridge.openBrowser(targetUrl);
         } else {
@@ -409,7 +406,7 @@
         if (player.paused) {
           await player.play();
           if (playPlayer) playPlayer.textContent = 'Ⅱ';
-          if (playerState) playerState.textContent = 'PLAYING';
+          if (playPlayerState) playerState.textContent = 'PLAYING';
         } else {
           player.pause();
           if (playPlayer) playPlayer.textContent = '▶';
