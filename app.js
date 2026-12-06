@@ -325,56 +325,14 @@
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
 
-  // --- SPLIT-SCREEN BROWSER PANEL HANDLING (TERINTEGRASI DENGAN NATIVE ANDROID BRIDGE) ---
-  const browserDialog = $('#browserDialog');
+  // --- KONTROL TOMBOL BROWSER DI TOPBAR ---
   const openBrowserModal = $('#openBrowserModal');
-  const closeBrowserDialog = $('#closeBrowserDialog');
-  const browserUrlInput = $('#browserUrlInput');
-  const goBrowserUrl = $('#goBrowserUrl');
-
-  if (openBrowserModal && browserDialog) {
+  if (openBrowserModal) {
     openBrowserModal.addEventListener('click', () => {
-      browserDialog.style.display = 'flex';
-      let url = browserUrlInput ? browserUrlInput.value.trim() : 'https://m.youtube.com';
       if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
-        window.AndroidBridge.openBrowser(url);
-      }
-    });
-  }
-
-  if (closeBrowserDialog && browserDialog) {
-    closeBrowserDialog.addEventListener('click', () => {
-      browserDialog.style.display = 'none';
-      if (window.AndroidBridge && typeof window.AndroidBridge.closeBrowser === 'function') {
-        window.AndroidBridge.closeBrowser();
-      }
-    });
-  }
-
-  if (goBrowserUrl && browserUrlInput) {
-    goBrowserUrl.addEventListener('click', () => {
-      let inputVal = browserUrlInput.value.trim();
-      if (inputVal) {
-        let targetUrl = inputVal;
-        if (inputVal.startsWith('http://') || inputVal.startsWith('https://')) {
-          targetUrl = inputVal;
-        } else if (inputVal.includes('.') && !inputVal.includes(' ')) {
-          targetUrl = 'https://' + inputVal;
-        } else {
-          targetUrl = `https://m.youtube.com/results?search_query=${encodeURIComponent(inputVal)}`;
-        }
-
-        if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
-          window.AndroidBridge.openBrowser(targetUrl);
-        } else {
-          notify(`Membuka: ${targetUrl}`);
-        }
-      }
-    });
-
-    browserUrlInput.addEventListener('keydown', event => {
-      if (event.key === 'Enter') {
-        goBrowserUrl.click();
+        window.AndroidBridge.openBrowser('https://m.youtube.com');
+      } else {
+        notify('Fitur In-App Browser aktif pada mode aplikasi Android.');
       }
     });
   }
@@ -434,7 +392,7 @@
       const playPlayer = $('#playPlayer');
       const playerState = $('#playerState');
       if (playPlayer) playPlayer.textContent = '▶';
-      if (playPlayerState) playerState.textContent = 'PLAYBACK COMPLETE';
+      if (playerState) playerState.textContent = 'PLAYBACK COMPLETE';
     });
   }
 
