@@ -23,7 +23,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-            - name: Install Dependencies & Init Capacitor
+      - name: Install Dependencies & Init Capacitor
         run: |
           mkdir -p www
           cp index.html www/index.html
@@ -34,7 +34,6 @@ jobs:
           rm -rf android
           npx cap add android
           npx cap sync android
-
 
       - name: Add Audio Permissions to AndroidManifest
         run: |
