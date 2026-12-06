@@ -12,8 +12,19 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- LAPISAN 2 (DEPAN): ANTARMUKA DIGITAL MIXER -->
-  <main class="app-shell">
+  <!-- KONTROL ATAS: PANEL IN-APP BROWSER (DIRENDER OLEH NATIVE ANDROID DI VIEW INI) -->
+  <div id="browserDialog" style="display: none; width: 100%; height: 45vh; background: #14171b; color: #f2f4f5; border-bottom: 1px solid #3d464e; padding: 8px; box-sizing: border-box; flex-direction: column;">
+    <div style="display: flex; gap: 8px; align-items: center; width: 100%; margin-bottom: 6px;">
+      <input id="browserUrlInput" type="text" value="https://m.youtube.com" style="flex: 1; height: 32px; background: #0d0f12; border: 1px solid #3d464e; border-radius: 4px; color: #fff; padding: 0 10px; font-size: 12px; outline: none;">
+      <button id="goBrowserUrl" style="padding: 0 14px; height: 32px; background: #27321d; border: 1px solid #536538; color: var(--lime); border-radius: 4px; font: 10px var(--mono); cursor: pointer;">Cari</button>
+      <button id="closeBrowserDialog" style="width: 32px; height: 32px; background: none; border: none; color: #adb4bb; font-size: 20px; cursor: pointer;">×</button>
+    </div>
+    <!-- Wadah penampung interaksi WebView native Android -->
+    <div id="nativeBrowserContainer" style="width: 100%; flex: 1; background: #000; border-radius: 4px; overflow: hidden; position: relative;"></div>
+  </div>
+
+  <!-- KONTROL BAWAH: ANTARMUKA DIGITAL MIXER UTAMA -->
+  <main class="app-shell" style="height: 55vh; flex: 1;">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Sigitalll Mixer home">
         <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
@@ -253,24 +264,22 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- HELP DIALOG -->
-  <help-dialog id="helpDialog"> <!-- Tetap biarkan tag dialog untuk bantuan jika diinginkan, atau ubah serupa -->
-    <!-- (Isi helpDialog tetap sama) -->
-  </help-dialog>
-
-  <!-- IN-APP BROWSER MODAL (MENGGUNAKAN DIV OVERLAY AGAR NATIVE WEBVIEW TERLIHAT) -->
-  <div id="browserDialog" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(92vw, 900px); height: 82vh; background: #14171b; color: #f2f4f5; border: 1px solid #3d464e; border-radius: 8px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.8); z-index: 9999;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #24282d; padding-bottom: 8px;">
-      <div style="font: 11px var(--mono); color: var(--lime); letter-spacing: 1px;">SIGITALLT IN-APP BROWSER</div>
-      <button id="closeBrowserDialog" style="background: none; border: none; color: #adb4bb; font-size: 22px; cursor: pointer;">×</button>
-    </div>
-    <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-      <input id="browserUrlInput" type="text" value="https://m.youtube.com" style="flex: 1; height: 32px; background: #0d0f12; border: 1px solid #3d464e; border-radius: 4px; color: #fff; padding: 0 10px; font-size: 12px; outline: none;">
-      <button id="goBrowserUrl" style="padding: 0 16px; background: #27321d; border: 1px solid #536538; color: var(--lime); border-radius: 4px; font: 10px var(--mono); cursor: pointer;">Buka</button>
-    </div>
-    <div id="nativeBrowserContainer" style="width: 100%; height: calc(100% - 90px); background: #000; border-radius: 6px; overflow: hidden; border: 1px solid #292e34; position: relative;">
-      <!-- Area transparan tempat WebView native Android muncul di atasnya -->
-    </div>
-  </div>
+  <dialog id="helpDialog">
+    <form method="dialog">
+      <button class="dialog-close" aria-label="Tutup">×</button>
+      <div class="eyebrow">QUICK START</div>
+      <h2>Siap untuk live?</h2>
+      <ol>
+        <li>Tekan <b>Start Audio</b> dan izinkan akses microphone.</li>
+        <li>Hubungkan mic di channel 1 &amp; 2. Efek suara tersedia di knob masing-masing.</li>
+        <li>Buka menu <b>Browser</b> di atas untuk mencari dan memutar YouTube/web.</li>
+        <li>Channel 4: pilih file audio lokal untuk diputar melalui mixer.</li>
+        <li>Atur fader, pan, mute, dan solo sesuai kebutuhan live streaming Anda.</li>
+      </ol>
+      <p class="dialog-note">Aplikasi berjalan dalam mode split-screen hybrid.</p>
+      <button class="dialog-ok">MENGERTI</button>
+    </form>
+  </dialog>
 
   <script src="app.js"></script>
 </body>
