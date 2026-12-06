@@ -270,7 +270,7 @@
     </form>
   </dialog>
 
-  <!-- IN-APP BROWSER MODAL (MENGGUNAKAN NATIVE CONTAINER SEBAGAI PENGGANTI IFRAME) -->
+  <!-- IN-APP BROWSER MODAL (NATIVE CONTAINER SUPPORT) -->
   <dialog id="browserDialog" style="width: min(92vw, 900px); height: 82vh; background: #14171b; color: #f2f4f5; border: 1px solid #3d464e; border-radius: 8px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.8);">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid #24282d; padding-bottom: 8px;">
       <div style="font: 11px var(--mono); color: var(--lime); letter-spacing: 1px;">SIGITALLT IN-APP BROWSER</div>
@@ -280,8 +280,8 @@
       <input id="browserUrlInput" type="text" value="https://m.youtube.com" style="flex: 1; height: 32px; background: #0d0f12; border: 1px solid #3d464e; border-radius: 4px; color: #fff; padding: 0 10px; font-size: 12px; outline: none;">
       <button id="goBrowserUrl" style="padding: 0 16px; background: #27321d; border: 1px solid #536538; color: var(--lime); border-radius: 4px; font: 10px var(--mono); cursor: pointer;">Buka</button>
     </div>
-    <div id="nativeBrowserContainer" style="width: 100%; height: calc(100% - 90px); background: #000; border-radius: 6px; overflow: hidden; border: 1px solid #292e34; display: flex; align-items: center; justify-content: center; color: #737b84; font: 11px var(--mono);">
-      <span>[ Area Tampil WebView Native Android ]</span>
+    <div id="nativeBrowserContainer" style="width: 100%; height: calc(100% - 90px); background: #000; border-radius: 6px; overflow: hidden; border: 1px solid #292e34; position: relative;">
+      <!-- Wadah kosong untuk dirender oleh WebView native Android -->
     </div>
   </dialog>
 
