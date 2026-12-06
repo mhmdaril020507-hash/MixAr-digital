@@ -534,7 +534,6 @@ h1 span {
   font-size: 7px;
 }
 
-/* Mengubah barisan knob menjadi vertikal (ke bawah) */
 .fx-section .knob-row {
   display: flex;
   flex-direction: column;
@@ -563,7 +562,6 @@ h1 span {
   cursor: ns-resize;
 }
 
-/* Group pembungkus teks nama & persentase di atas knob secara rata tengah */
 .knob-label-group {
   display: flex;
   align-items: center;
@@ -670,39 +668,6 @@ h1 span {
   border-radius: 3px;
   color: var(--lime);
   cursor: pointer;
-}
-
-.video-preview {
-  height: 42px;
-  margin-top: 5px;
-  border: 1px solid #404a54;
-  background: linear-gradient(145deg, #252e34, #1b2126);
-  border-radius: 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  overflow: hidden;
-  color: #9aa2aa;
-  font-size: 8px;
-}
-
-.video-preview iframe {
-  height: 100%;
-  width: 100%;
-  border: 0;
-}
-
-.play-outline {
-  display: grid;
-  place-items: center;
-  border: 1px solid #55615e;
-  color: #b5e36b;
-  border-radius: 50%;
-  height: 17px;
-  width: 17px;
-  font-size: 7px;
-  padding-left: 1px;
 }
 
 .capture-button {
@@ -895,19 +860,16 @@ h1 span {
 /* ========================================================================== */
 /* MEDIA SPACER & KESEJAJARAN FADER                                           */
 /* ========================================================================== */
-/* Spacer untuk Channel 3 & 4 (YouTube & Player) */
 .media-spacer {
   flex: 1 1 auto;
   min-height: 4px;
 }
 
-/* Spacer untuk Channel 1, 2 (Mic) dan Channel 5 (Master) */
 .media-spacer-channel {
   flex: 1 1 auto;
   min-height: 4px;
 }
 
-/* Tinggi fader & meter seragam di kelima channel */
 .fader-with-meter {
   display: flex;
   align-items: flex-end;
@@ -929,7 +891,7 @@ h1 span {
 
 .fader-readout {
   display: flex;
-  justify-content: center; /* Posisi angka berpindah ke tengah */
+  justify-content: center;
   align-items: center;
   font: 8px var(--mono);
   color: #fff;
@@ -938,18 +900,10 @@ h1 span {
   margin-bottom: 15px;
 }
 
-
-/* Jika diletakkan di bawah fader, ganti margin-bottom dengan margin-top */
-.fader-readout.bottom-readout {
-  margin-bottom: 0;
-  margin-top: 6px;
-}
-
 .fader-readout output {
   font: 8px var(--mono);
   color: #d2d8df;
 }
-
 
 /* ========================================================================== */
 /* REL FADER, GARIS SKALA RAPI & ANGKA dB                                     */
@@ -959,7 +913,6 @@ h1 span {
   position: relative;
   width: 100%;
   min-height: 0;
-  /* 11 garis skala presisi sejajar dengan 11 angka di sampingnya */
   background-image: 
     repeating-linear-gradient(
       to bottom,
@@ -973,7 +926,6 @@ h1 span {
   background-repeat: no-repeat;
 }
 
-/* Pola titik-titik pada area sekitar 0 dB */
 .fader-control::after {
   content: '';
   position: absolute;
@@ -990,7 +942,6 @@ h1 span {
   mask-image: linear-gradient(90deg, #000 0 34%, transparent 34% 66%, #000 66% 100%);
 }
 
-/* Jalur Rel Tengah Fader */
 .fader-control::before {
   content: '';
   position: absolute;
@@ -1023,7 +974,6 @@ h1 span {
   opacity: 0;
 }
 
-/* Kepala Fader 3D Bergerigi */
 .fader-cap {
   pointer-events: none;
   position: absolute;
@@ -1073,7 +1023,6 @@ h1 span {
   box-shadow: 0 0 3px rgba(255, 255, 255, 0.6);
 }
 
-/* Angka Skala Kanan Sejajar Presisi dengan Garis Skala */
 .fader-scale {
   position: absolute;
   top: 0;
@@ -1094,10 +1043,7 @@ h1 span {
   transform: translateY(-35%);
 }
 
-.fader-scale span:first-child {
-  transform: translateY(0);
-}
-
+.fader-scale span:first-child,
 .fader-scale span:last-child {
   transform: translateY(0);
 }
@@ -1173,7 +1119,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* STRIP BOTTOM (PAN, MUTE, SOLO) & FOOTER                                    */
+/* STRIP BOTTOM & FOOTER                                                      */
 /* ========================================================================== */
 .strip-bottom {
   margin-top: 0;
@@ -1438,54 +1384,6 @@ dialog .dialog-note {
   font: 10px var(--mono);
   letter-spacing: .7px;
   cursor: pointer;
-}
-/* ========================================================================== */
-/* LAPISAN BACKGROUND FULLSCREEN YOUTUBE                                      */
-/* ========================================================================== */
-.background-youtube-layer {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: 0;
-  overflow: hidden;
-  background: #000;
-}
-
-.background-youtube-layer iframe {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 100vw;
-  height: 56.25vw;
-  min-height: 100vh;
-  min-width: 177.77vh;
-  transform: translate(-50%, -50%);
-  border: 0;
-  opacity: 0.55;
-  pointer-events: auto;
-}
-
-/* ========================================================================== */
-/* LAPISAN MIXER SEMI-TRANSPARAN DI ATAS YOUTUBE                              */
-/* ========================================================================== */
-.app-shell {
-  position: relative;
-  z-index: 2;
-  background: rgba(13, 15, 18, 0.72);
-  backdrop-filter: blur(2px);
-}
-
-.console {
-  background: rgba(24, 29, 34, 0.85);
-}
-
-.channel-strip {
-  background: linear-gradient(180deg, rgba(43, 49, 55, 0.88), rgba(34, 39, 44, 0.92));
-}
-
-.master-strip {
-  background: linear-gradient(180deg, rgba(40, 49, 41, 0.88), rgba(31, 39, 32, 0.92));
 }
 
 /* ========================================================================== */
