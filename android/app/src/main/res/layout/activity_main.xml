@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0d0f12">
+
+    <!-- FRAME UTAMA ANTARMUKA WEB MIXER (HTML/CSS/JS) -->
+    <WebView
+        android:id="@+id/mainWebView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- MODAL WEBVIEW NATIVE KHUSUS UNTUK BROWSER EKsternal (Opsional jika ingin dirender native) -->
+    <!-- Catatan: Elemen ini dapat digunakan jika Anda ingin menampilkan WebView native secara langsung di atas mixer -->
+
+</RelativeLayout>
