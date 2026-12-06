@@ -325,7 +325,7 @@
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
 
-  // In-App Browser Modal Handling yang Diperbarui (Mencegah ERR_NAME_NOT_RESOLVED)
+  // --- IN-APP BROWSER MODAL HANDLING (DIBUNGKUS DENGAN ANDROID BRIDGE) ---
   const browserDialog = $('#browserDialog');
   const openBrowserModal = $('#openBrowserModal');
   const closeBrowserDialog = $('#closeBrowserDialog');
@@ -335,12 +335,21 @@
   if (openBrowserModal && browserDialog) {
     openBrowserModal.addEventListener('click', () => {
       browserDialog.showModal();
+      let url = browserUrlInput ? browserUrlInput.value.trim() : 'https://m.youtube.com';
+      // Panggil fungsi native Android untuk menampilkan WebView dialog
+      if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
+        window.AndroidBridge.openBrowser(url);
+      }
     });
   }
 
   if (closeBrowserDialog && browserDialog) {
     closeBrowserDialog.addEventListener('click', () => {
       browserDialog.close();
+      // Panggil fungsi native Android untuk menyembunyikan WebView dialog
+      if (window.AndroidBridge && typeof window.AndroidBridge.closeBrowser === 'function') {
+        window.AndroidBridge.closeBrowser();
+      }
     });
   }
 
@@ -349,24 +358,18 @@
       let inputVal = browserUrlInput.value.trim();
       if (inputVal) {
         let targetUrl = inputVal;
-        // Jika input diawali http/https, gunakan langsung
         if (inputVal.startsWith('http://') || inputVal.startsWith('https://')) {
           targetUrl = inputVal;
-        } 
-        // Jika mengandung ekstensi domain (seperti .com), tambahkan https://
-        else if (inputVal.includes('.') && !inputVal.includes(' ')) {
+        } else if (inputVal.includes('.') && !inputVal.includes(' ')) {
           targetUrl = 'https://' + inputVal;
-        } 
-        // Jika berupa kata kunci bebas (seperti "lagu"), arahkan ke mesin pencari YouTube/DuckDuckGo mobile
-        else {
+        } else {
           targetUrl = `https://m.youtube.com/results?search_query=${encodeURIComponent(inputVal)}`;
         }
 
-        // Jika dijalankan di aplikasi Android Native WebView (melalui fungsi bridge Java)
-        if (window.AndroidBridge && typeof window.AndroidBridge.loadUrl === 'function') {
-          window.AndroidBridge.loadUrl(targetUrl);
+        // Kirim perintah buka URL ke WebView native Android
+        if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
+          window.AndroidBridge.openBrowser(targetUrl);
         } else {
-          // Fallback untuk pengujian web biasa
           notify(`Membuka: ${targetUrl}`);
         }
       }
@@ -434,7 +437,7 @@
       const playPlayer = $('#playPlayer');
       const playerState = $('#playerState');
       if (playPlayer) playPlayer.textContent = '▶';
-      if (playerState) playState.textContent = 'PLAYBACK COMPLETE';
+      if (playerState) playerState.textContent = 'PLAYBACK COMPLETE';
     });
   }
 
