@@ -1,8 +1,6 @@
 {
-  "appId": "com.mixar.digitalconsole",
-  "appName": "MixAr Digital",
+  "appId": "com.sigitalll.mixer",
+  "appName": "Mixer Sigitalll",
   "webDir": "www",
-  "server": {
-    "androidScheme": "https"
-  }
+  "bundledWebRuntime": false
 }
