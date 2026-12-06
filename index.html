@@ -173,17 +173,17 @@
           <footer class="strip-footer"><span class="footer-dot"></span> INPUT 02 <span class="footer-right">MONO</span></footer>
         </article>
 
-        <!-- CHANNEL 3 (YOUTUBE CONTROLLER & CAPTURE) -->
+                <!-- CHANNEL 3 (YOUTUBE SEARCH & BROWSER INTEGRATION) -->
         <article class="channel-strip media-strip" data-channel="3">
-          <header class="strip-header"><div><span class="channel-number">03</span><h2>YOUTUBE</h2></div><span class="source-tag media-tag">MEDIA</span></header>
+          <header class="strip-header"><div><span class="channel-number">03</span><h2>YOUTUBE</h2></div><span class="source-tag media-tag">BROWSER</span></header>
           <div class="source-control media-source">
-            <label class="input-label" for="youtubeUrl">YOUTUBE BACKGROUND URL</label>
+            <label class="input-label" for="youtubeSearch">CARI VIDEO YOUTUBE</label>
             <div class="url-row">
-              <input id="youtubeUrl" type="url" placeholder="Paste link YouTube…">
-              <button id="loadYoutube" aria-label="Load YouTube video">↗</button>
+              <input id="youtubeSearch" type="text" placeholder="Ketik judul lagu / video...">
+              <button id="searchYoutubeBtn" aria-label="Cari video">🔍</button>
             </div>
-            <button class="capture-button" id="captureTab"><span>◉</span> CAPTURE TAB AUDIO</button>
-            <small class="capture-note" id="youtubeNote">YouTube aktif di latar belakang. Klik Capture Tab Audio untuk menarik suaranya.</small>
+            <button class="capture-button" id="captureTab"><span>◉</span> CAPTURE AUDIO MIXER</button>
+            <small class="capture-note" id="youtubeNote">Ketik pencarian atau gunakan browser internal untuk memutar video.</small>
           </div>
           <div class="media-spacer"></div>
           <div class="fader-with-meter">
@@ -207,6 +207,7 @@
           <div class="strip-bottom"><label class="pan-control"><span>PAN</span><input type="range" min="-100" max="100" value="0" data-pan="3" aria-label="YouTube pan"><output>C</output></label><div class="channel-buttons"><button class="mix-toggle mute-toggle" data-toggle="mute" data-channel="3">MUTE</button><button class="mix-toggle solo-toggle" data-toggle="solo" data-channel="3">SOLO</button></div></div>
           <footer class="strip-footer"><span class="footer-dot"></span> INPUT 03 <span class="footer-right">STEREO</span></footer>
         </article>
+
 
         <!-- CHANNEL 4 -->
         <article class="channel-strip media-strip" data-channel="4">
