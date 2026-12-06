@@ -7,8 +7,6 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
-import android.widget.EditText;
 import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
@@ -22,37 +20,26 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // 1. Menghubungkan WebView utama untuk UI HTML/JS mixer lokal
+        // 1. Inisialisasi WebView Utama (Aplikasi Mixer)
         mainWebView = findViewById(R.id.mainWebView);
-
         if (mainWebView != null) {
-            WebSettings webSettings = mainWebView.getSettings();
-            webSettings.setJavaScriptEnabled(true);
-            webSettings.setDomStorageEnabled(true);
-            webSettings.setLoadsImagesAutomatically(true);
-            webSettings.setMediaPlaybackRequiresUserGesture(false);
-            webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-
-            mainWebView.setWebViewClient(new WebViewClient() {
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    view.loadUrl(url);
-                    return true;
-                }
-            });
+            WebSettings settings = mainWebView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            
+            mainWebView.setWebViewClient(new WebViewClient());
             mainWebView.setWebChromeClient(new WebChromeClient());
             mainWebView.loadUrl("file:///android_asset/index.html");
         }
 
-        // 2. Menghubungkan dan Mengonfigurasi WebView Modal (In-App Browser)
-        // Pastikan Anda sudah menambahkan id R.id.dialogWebView di dalam file layout modal XML Anda
+        // 2. Inisialisasi WebView Modal (In-App Browser Native)
         dialogWebView = findViewById(R.id.dialogWebView);
-
         if (dialogWebView != null) {
             WebSettings dialogSettings = dialogWebView.getSettings();
             dialogSettings.setJavaScriptEnabled(true);
             dialogSettings.setDomStorageEnabled(true);
-            dialogSettings.setLoadsImagesAutomatically(true);
             dialogSettings.setMediaPlaybackRequiresUserGesture(false);
             dialogSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
 
@@ -64,17 +51,30 @@ public class MainActivity extends AppCompatActivity {
                 }
             });
             dialogWebView.setWebChromeClient(new WebChromeClient());
-
-            // Memuat halaman default (YouTube mobile) saat dialog siap
             dialogWebView.loadUrl("https://m.youtube.com");
         }
     }
 
-    // Menangani tombol kembali (Back) agar kembali ke halaman web sebelumnya atau menutup dialog browser
+    // Fungsi untuk menampilkan WebView dialog browser native
+    public void showDialogBrowser(String url) {
+        if (dialogWebView != null) {
+            dialogWebView.loadUrl(url);
+            dialogWebView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    // Fungsi untuk menyembunyikan WebView dialog browser native
+    public void hideDialogBrowser() {
+        if (dialogWebView != null) {
+            dialogWebView.setVisibility(View.GONE);
+        }
+    }
+
+    // Menangani tombol kembali fisik/navigasi Android
     @Override
     public void onBackPressed() {
-        if (dialogWebView != null && dialogWebView.isShown() && dialogWebView.canGoBack()) {
-            dialogWebView.goBack();
+        if (dialogWebView != null && dialogWebView.getVisibility() == View.VISIBLE) {
+            dialogWebView.setVisibility(View.GONE);
         } else if (mainWebView != null && mainWebView.canGoBack()) {
             mainWebView.goBack();
         } else {
