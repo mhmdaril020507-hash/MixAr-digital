@@ -325,7 +325,7 @@
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
 
-  // --- IN-APP BROWSER MODAL HANDLING (DISESUAIKAN DENGAN DIV OVERLAY) ---
+  // --- SPLIT-SCREEN BROWSER PANEL HANDLING (TERINTEGRASI DENGAN NATIVE ANDROID BRIDGE) ---
   const browserDialog = $('#browserDialog');
   const openBrowserModal = $('#openBrowserModal');
   const closeBrowserDialog = $('#closeBrowserDialog');
@@ -334,7 +334,7 @@
 
   if (openBrowserModal && browserDialog) {
     openBrowserModal.addEventListener('click', () => {
-      browserDialog.style.display = 'block';
+      browserDialog.style.display = 'flex'; // Tampilkan panel browser di atas
       let url = browserUrlInput ? browserUrlInput.value.trim() : 'https://m.youtube.com';
       if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
         window.AndroidBridge.openBrowser(url);
@@ -344,7 +344,7 @@
 
   if (closeBrowserDialog && browserDialog) {
     closeBrowserDialog.addEventListener('click', () => {
-      browserDialog.style.display = 'none';
+      browserDialog.style.display = 'none'; // Sembunyikan panel browser di atas
       if (window.AndroidBridge && typeof window.AndroidBridge.closeBrowser === 'function') {
         window.AndroidBridge.closeBrowser();
       }
@@ -406,7 +406,7 @@
         if (player.paused) {
           await player.play();
           if (playPlayer) playPlayer.textContent = 'Ⅱ';
-          if (playerState) playerState.textContent = 'PLAYING'; // Diperbaiki dari playPlayerState menjadi playerState
+          if (playerState) playerState.textContent = 'PLAYING';
         } else {
           player.pause();
           if (playPlayer) playPlayer.textContent = '▶';
