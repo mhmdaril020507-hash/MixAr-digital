@@ -34,7 +34,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Setup Custom MainActivity
+      - name: Setup Custom MainActivity & Manifest Policy
         run: |
           mkdir -p android/app/src/main/java/com/sigitalll/mixer
           cat << 'EOF' > android/app/src/main/java/com/sigitalll/mixer/MainActivity.java
@@ -55,14 +55,14 @@ jobs:
                       settings.setMediaPlaybackRequiresUserGesture(false);
                       settings.setAllowFileAccess(true);
                       settings.setAllowContentAccess(true);
+                      settings.setDomStorageEnabled(true);
                   }
               }
           }
           EOF
 
-      - name: Add Audio Permissions to AndroidManifest
-        run: |
-          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          # Menambahkan izin audio dan atribut allowAudioPlaybackCapture ke AndroidManifest.xml
+          sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO" \/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" \/>\n    <application android:allowAudioPlaybackCapture="true"/' android/app/src/main/AndroidManifest.xml
 
       - name: Build Debug APK
         run: |
