@@ -10,12 +10,87 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- WebView Modal Khusus Browser In-App (YouTube / Web) -->
-    <WebView
-        android:id="@+id/dialogWebView"
+    <!-- Kontainer Modal In-App Browser -->
+    <RelativeLayout
+        android:id="@+id/browserDialog"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="#99000000"
         android:visibility="gone"
-        android:background="#000000" />
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#14171b"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <!-- Bar Atas Modal (Judul & Tombol Tutup) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="8dp">
+                
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="SIGITALLT IN-APP BROWSER"
+                    android:textColor="#c7fa54"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/closeBrowserDialog"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@android:color/transparent"
+                    android:text="✕"
+                    android:textColor="#adb4bb"
+                    android:textSize="18sp" />
+            </LinearLayout>
+
+            <!-- Baris Input URL & Tombol Buka -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingBottom="8dp">
+
+                <EditText
+                    android:id="@+id/browserUrlInput"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:background="#0d0f12"
+                    android:paddingHorizontal="10dp"
+                    android:text="https://m.youtube.com"
+                    android:textColor="#fff"
+                    android:textSize="12sp"
+                    android:inputType="textUri" />
+
+                <Button
+                    android:id="@+id/goBrowserUrl"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="8dp"
+                    android:backgroundTint="#27321d"
+                    android:text="Buka"
+                    android:textColor="#c7fa54"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- WebView Native Khusus Menampilkan YouTube / Web -->
+            <WebView
+                android:id="@+id/dialogWebView"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#000000" />
+
+        </LinearLayout>
+    </RelativeLayout>
 
 </RelativeLayout>
