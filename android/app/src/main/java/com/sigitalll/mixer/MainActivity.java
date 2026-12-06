@@ -14,6 +14,7 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView mainWebView;
     private WebView dialogWebView;
+    private View browserDialogContainer; // Referensi untuk kontainer modal pembungkus
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -37,6 +38,9 @@ public class MainActivity extends AppCompatActivity {
             mainWebView.setWebChromeClient(new WebChromeClient());
             mainWebView.loadUrl("file:///android_asset/index.html");
         }
+
+        // Inisialisasi kontainer modal pembungkus browser
+        browserDialogContainer = findViewById(R.id.browserDialog);
 
         // 2. Inisialisasi WebView Dialog In-App Browser
         dialogWebView = findViewById(R.id.dialogWebView);
@@ -65,13 +69,18 @@ public class MainActivity extends AppCompatActivity {
     @JavascriptInterface
     public void openBrowser(String url) {
         runOnUiThread(() -> {
+            // Tampilkan kontainer modal pembungkus terlebih dahulu
+            if (browserDialogContainer != null) {
+                browserDialogContainer.setVisibility(View.VISIBLE);
+                browserDialogContainer.bringToFront();
+            }
+
+            // Muat URL dan aktifkan fokus pada dialogWebView
             if (dialogWebView != null) {
                 if (url != null && !url.isEmpty()) {
                     dialogWebView.loadUrl(url);
                 }
-                // Paksa tampil, bawa ke lapisan teratas, dan berikan fokus interaksi
                 dialogWebView.setVisibility(View.VISIBLE);
-                dialogWebView.bringToFront();
                 dialogWebView.requestFocus();
             }
         });
@@ -80,6 +89,10 @@ public class MainActivity extends AppCompatActivity {
     @JavascriptInterface
     public void closeBrowser() {
         runOnUiThread(() -> {
+            // Sembunyikan kontainer modal pembungkus dan WebView di dalamnya
+            if (browserDialogContainer != null) {
+                browserDialogContainer.setVisibility(View.GONE);
+            }
             if (dialogWebView != null) {
                 dialogWebView.setVisibility(View.GONE);
             }
@@ -89,9 +102,12 @@ public class MainActivity extends AppCompatActivity {
     // Menangani tombol kembali fisik/navigasi Android agar menutup browser modal terlebih dahulu
     @Override
     public void onBackPressed() {
-        if (dialogWebView != null && dialogWebView.getVisibility() == View.VISIBLE) {
-            // Jika browser dialog sedang terbuka, sembunyikan kembali
-            dialogWebView.setVisibility(View.GONE);
+        if (browserDialogContainer != null && browserDialogContainer.getVisibility() == View.VISIBLE) {
+            // Jika modal browser sedang terbuka, sembunyikan kembali
+            browserDialogContainer.setVisibility(View.GONE);
+            if (dialogWebView != null) {
+                dialogWebView.setVisibility(View.GONE);
+            }
         } else if (mainWebView != null && mainWebView.canGoBack()) {
             mainWebView.goBack();
         } else {
