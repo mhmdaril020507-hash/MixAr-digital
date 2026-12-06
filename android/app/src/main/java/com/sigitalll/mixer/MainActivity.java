@@ -3,6 +3,7 @@ package com.sigitalll.mixer;
 import android.annotation.SuppressLint;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -13,7 +14,6 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView mainWebView;
     private WebView dialogWebView;
-    private View browserModalContainer; // Wadah modal jika dibungkus layout terpisah, atau gunakan langsung dialogWebView
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -30,6 +30,9 @@ public class MainActivity extends AppCompatActivity {
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
             
+            // Daftarkan Jembatan (Bridge) agar file web (app.js) bisa memanggil fungsi Android
+            mainWebView.addJavascriptInterface(this, "AndroidBridge");
+
             mainWebView.setWebViewClient(new WebViewClient());
             mainWebView.setWebChromeClient(new WebChromeClient());
             mainWebView.loadUrl("file:///android_asset/index.html");
@@ -56,16 +59,29 @@ public class MainActivity extends AppCompatActivity {
             // Muat URL default YouTube mobile
             dialogWebView.loadUrl("https://m.youtube.com");
         }
+    }
 
-        // 3. Menghubungkan tombol "Browser" di antarmuka untuk memunculkan WebView dialog
-        View openBrowserBtn = findViewById(R.id.openBrowserModal);
-        if (openBrowserBtn != null && dialogWebView != null) {
-            openBrowserBtn.setOnClickListener(v -> {
-                // Ubah visibilitas menjadi tampil di atas mixer
+    // --- FUNGSI BRIDGE YANG DAPAT DIPANGGIL DARI JAVASCRIPT (app.js) ---
+    @JavascriptInterface
+    public void openBrowser(String url) {
+        runOnUiThread(() -> {
+            if (dialogWebView != null) {
+                if (url != null && !url.isEmpty()) {
+                    dialogWebView.loadUrl(url);
+                }
                 dialogWebView.setVisibility(View.VISIBLE);
                 dialogWebView.bringToFront();
-            });
-        }
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void closeBrowser() {
+        runOnUiThread(() -> {
+            if (dialogWebView != null) {
+                dialogWebView.setVisibility(View.GONE);
+            }
+        });
     }
 
     // Menangani tombol kembali fisik/navigasi Android agar menutup browser modal terlebih dahulu
