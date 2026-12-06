@@ -252,14 +252,24 @@
     return null;
   }
 
-  function loadYoutube() {
+    async function loadYoutube() {
     const input = $('#youtubeUrl');
+    const urlVal = input?.value.trim() || 'https://m.youtube.com';
+
+    // Jika dibuka di dalam APK Android (Capacitor)
+    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser) {
+      await window.Capacitor.Plugins.Browser.open({
+        url: urlVal,
+        toolbarColor: '#181d22'
+      });
+      notify('Membuka YouTube di browser bawaan...');
+      return;
+    }
+
+    // Fallback jika dibuka lewat web browser biasa
     const bgFrame = $('#bgYoutubeFrame');
     const note = $('#youtubeNote');
     if (!input || !bgFrame) return;
-
-    const urlVal = input.value.trim();
-    if (!urlVal) return;
 
     const id = youtubeId(urlVal);
     if (!id || !/^[\w-]{11}$/.test(id)) {
@@ -269,9 +279,10 @@
     }
 
     bgFrame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
-    if (note) note.textContent = 'Video dimuat di latar belakang. Klik Capture Tab Audio untuk masuk ke mixer.';
+    if (note) note.textContent = 'Video dimuat di latar belakang.';
     notify('Video YouTube latar belakang diperbarui.');
   }
+
 
   async function captureTab() {
     if (!context) await startAudio();
