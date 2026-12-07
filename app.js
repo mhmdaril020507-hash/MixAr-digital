@@ -78,7 +78,6 @@
     left.fftSize = right.fftSize = 512;
     left.smoothingTimeConstant = right.smoothingTimeConstant = 0.58;
     
-    // Pastikan node input selalu terhubung ke jalur sum untuk semua channel (termasuk Channel 3)
     input.connect(sum);
 
     const graph = { input, sum, panner, left, right, sources: [], mute: false, solo: false, level: defaults[number].level, effects: {} };
@@ -168,6 +167,14 @@
     if (number === 5) masterOutputGain();
     else if (graph && context) refreshChannelGains();
     setFader(number, value);
+
+    // [PERBAIKAN UTAMA] Sinkronisasi fader Channel 3 langsung mengontrol volume browser atas
+    if (number === 3) {
+      const volumeFloat = Math.max(0, Math.min(1, value / 100));
+      if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
+        window.AndroidBridge.setBrowserVolume(volumeFloat);
+      }
+    }
   }
 
   function refreshChannelGains() {
@@ -294,13 +301,15 @@
     });
   }
 
-  // Tombol Mute Channel 3
+  // Tombol Mute Channel 3 [PERBAIKAN ERROR SINTAKS]
   const muteCh3 = $('#muteCh3');
   if (muteCh3) {
     muteCh3.addEventListener('click', () => {
       setTimeout(() => {
         const isMuted = muteCh3.classList.contains('active');
-        const vol = isMuted ? 0 : (browserPreGain ? browserPreGain.value / 100 : 0.8);
+        const faderEl = $('#faderCh3');
+        const currentVal = faderEl ? faderEl.value : 78;
+        const vol = isMuted ? 0 : (currentVal / 100);
         if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
           window.AndroidBridge.setBrowserVolume(vol);
         }
@@ -414,7 +423,7 @@
         } else {
           player.pause();
           if (playPlayer) playPlayer.textContent = '▶';
-          if (playerState) playerState.textContent = 'PAUSED';
+          if (playPlayerState) playerState.textContent = 'PAUSED';
         }
       } catch (_) { notify('Audio tidak dapat diputar. Periksa format file.'); }
     });
