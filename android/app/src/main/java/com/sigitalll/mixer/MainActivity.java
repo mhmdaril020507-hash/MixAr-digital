@@ -76,6 +76,9 @@ public class MainActivity extends BridgeActivity {
         bSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
 
+        // Daftarkan JavascriptInterface agar dapat diakses dari halaman web atas jika diperlukan
+        browserWebView.addJavascriptInterface(this, "AndroidBridge");
+
         browserWebView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
@@ -168,5 +171,17 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public void closeBrowser() {
         runOnUiThread(() -> browserPanel.setVisibility(View.GONE));
+    }
+
+    // Metode baru untuk menerima perintah volume dari fader Channel 3 (app.js)
+    @JavascriptInterface
+    public void setBrowserVolume(float volume) {
+        runOnUiThread(() -> {
+            if (browserWebView != null) {
+                String js = "var mediaElements = document.querySelectorAll('video, audio');" +
+                            "for(var i=0; i<mediaElements.length; i++) { mediaElements[i].volume = " + volume + "; }";
+                browserWebView.evaluateJavascript(js, null);
+            }
+        });
     }
 }
