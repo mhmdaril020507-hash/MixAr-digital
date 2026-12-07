@@ -27,6 +27,7 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build
+          npx cap add android || true
           npx cap sync android
           
       - name: Setup Custom Split-Screen Browser & MainActivity
