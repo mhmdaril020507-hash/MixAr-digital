@@ -76,7 +76,7 @@ public class MainActivity extends BridgeActivity {
         bSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
 
-        // Daftarkan JavascriptInterface agar dapat diakses dari halaman web atas jika diperlukan
+        // Daftarkan JavascriptInterface agar dapat diakses dari halaman web atas
         browserWebView.addJavascriptInterface(this, "AndroidBridge");
 
         browserWebView.setWebViewClient(new WebViewClient() {
@@ -88,7 +88,45 @@ public class MainActivity extends BridgeActivity {
                     urlInput.setText("");
                 }
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // Menyuntikkan skrip pemantau audio ke dalam halaman YouTube/Browser Atas secara otomatis
+                String injectionScript = 
+                    "if (!window._audioHookInitialized) {" +
+                    "   window._audioHookInitialized = true;" +
+                    "   setInterval(function() {" +
+                    "       var vids = document.querySelectorAll('video, audio');" +
+                    "       for(var i=0; i<vids.length; i++) {" +
+                    "           if(!vids[i]._hooked && !vids[i].paused) {" +
+                    "               vids[i]._hooked = true;" +
+                    "               try {" +
+                    "                   var audioCtx = new (window.AudioContext || window.webkitAudioContext)();" +
+                    "                   var src = audioCtx.createMediaElementSource(vids[i]);" +
+                    "                   var analyser = audioCtx.createAnalyser();" +
+                    "                   src.connect(analyser);" +
+                    "                   analyser.connect(audioCtx.destination);" +
+                    "                   analyser.fftSize = 256;" +
+                    "                   var dataArray = new Uint8Array(analyser.frequencyBinCount);" +
+                    "                   setInterval(function() {" +
+                    "                       analyser.getByteFrequencyData(dataArray);" +
+                    "                       var sum = 0;" +
+                    "                       for(var j=0; j<dataArray.length; j++) { sum += dataArray[j]; }" +
+                    "                       var avg = sum / dataArray.length;" +
+                    "                       if(window.AndroidBridge && typeof window.AndroidBridge.onBrowserAudioLevel === 'function') {" +
+                    "                           window.AndroidBridge.onBrowserAudioLevel(avg);" +
+                    "                       }" +
+                    "                   }, 100);" +
+                    "               } catch(e) {}" +
+                    "           }" +
+                    "       }" +
+                    "   }, 1500);" +
+                    "}";
+                browserWebView.evaluateJavascript(injectionScript, null);
+            }
         });
+
         browserWebView.setWebChromeClient(new WebChromeClient());
         loadHomePage();
 
@@ -173,7 +211,7 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> browserPanel.setVisibility(View.GONE));
     }
 
-    // Metode baru untuk menerima perintah volume dari fader Channel 3 (app.js)
+    // Menerima perintah volume dari fader Channel 3 di app.js
     @JavascriptInterface
     public void setBrowserVolume(float volume) {
         runOnUiThread(() -> {
@@ -181,6 +219,19 @@ public class MainActivity extends BridgeActivity {
                 String js = "var mediaElements = document.querySelectorAll('video, audio');" +
                             "for(var i=0; i<mediaElements.length; i++) { mediaElements[i].volume = " + volume + "; }";
                 browserWebView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    // Mengirim data level audio dari browser atas ke WebView Capacitor bawah (Channel 3 Meter)
+    @JavascriptInterface
+    public void onBrowserAudioLevel(float level) {
+        runOnUiThread(() -> {
+            WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+            if (capWebView != null) {
+                // Meneruskan data amplitudo ke fungsi JavaScript di app.js mixer bawah
+                String js = "if(window.updateBrowserMeter) { window.updateBrowserMeter(" + level + "); }";
+                capWebView.evaluateJavascript(js, null);
             }
         });
     }
