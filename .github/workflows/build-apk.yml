@@ -23,9 +23,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           
-      - name: Install Dependencies & Sync Capacitor
+      - name: Install Dependencies & Build Web Assets
         run: |
           npm install --legacy-peer-deps
+          npm run build
           npx cap sync android
           
       - name: Setup Custom Split-Screen Browser & MainActivity
