@@ -79,7 +79,9 @@
     left.smoothingTimeConstant = right.smoothingTimeConstant = 0.58;
     input.connect(sum);
     const graph = { input, sum, panner, left, right, sources: [], mute: false, solo: false, level: defaults[number].level, effects: {} };
-    if (number <= 2) {
+    if (number === 3) {
+      input.connect(sum);
+    } else if (number <= 2) {
       const delay = context.createDelay(1.2), feedback = context.createGain(), echo = context.createGain();
       delay.delayTime.value = 0.24; feedback.gain.value = 0.27;
       input.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(echo); echo.connect(sum);
@@ -254,18 +256,29 @@
       
       const faderVal = $('#faderCh3') ? $('#faderCh3').value : 78;
       applyLevel(3, faderVal);
+      const preGainValNum = $('#browserPreGain') ? $('#browserPreGain').value / 100 : 0.8;
       if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
-        window.AndroidBridge.setBrowserVolume(faderVal / 100);
+        window.AndroidBridge.setBrowserVolume(preGainValNum);
       }
     });
   }
 
-  // Fader Channel 3 Mengontrol Volume WebView Browser Atas
+  // Fader Channel 3 Utama
   const faderCh3 = $('#faderCh3');
   if (faderCh3) {
     faderCh3.addEventListener('input', (e) => {
       const val = e.target.value;
       applyLevel(3, val);
+    });
+  }
+
+  // Kontrol Pre-Gain Khusus Browser sebelum masuk Channel 3
+  const browserPreGain = $('#browserPreGain');
+  const preGainVal = $('#preGainVal');
+  if (browserPreGain) {
+    browserPreGain.addEventListener('input', (e) => {
+      const val = e.target.value;
+      if (preGainVal) preGainVal.textContent = `${val}%`;
       const volumeFloat = val / 100;
       if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
         window.AndroidBridge.setBrowserVolume(volumeFloat);
@@ -279,7 +292,7 @@
     muteCh3.addEventListener('click', () => {
       setTimeout(() => {
         const isMuted = muteCh3.classList.contains('active');
-        const vol = isMuted ? 0 : (faderCh3 ? faderCh3.value / 100 : 0.78);
+        const vol = isMuted ? 0 : (browserPreGain ? browserPreGain.value / 100 : 0.8);
         if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
           window.AndroidBridge.setBrowserVolume(vol);
         }
@@ -389,7 +402,7 @@
         if (player.paused) {
           await player.play();
           if (playPlayer) playPlayer.textContent = 'Ⅱ';
-          if (playPlayerState) playerState.textContent = 'PLAYING';
+          if (playerState) playerState.textContent = 'PLAYING';
         } else {
           player.pause();
           if (playPlayer) playPlayer.textContent = '▶';
@@ -417,7 +430,7 @@
       const playPlayer = $('#playPlayer');
       const playerState = $('#playerState');
       if (playPlayer) playPlayer.textContent = '▶';
-      if (playPlayerState) playerState.textContent = 'PLAYBACK COMPLETE';
+      if (playerState) playerState.textContent = 'PLAYBACK COMPLETE';
     });
   }
 
