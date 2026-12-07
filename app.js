@@ -240,33 +240,65 @@
     if (graph && context) graph.panner.pan.setTargetAtTime(value / 100, context.currentTime, 0.015);
   }
 
-  // Tangkap Tab Audio / Sistem untuk Channel 3
-  async function captureTab() {
-    if (!context) await startAudio();
-    if (!context) return;
-    if (!navigator.mediaDevices?.getDisplayMedia) return notify('Tab audio capture tersedia di Chrome / Edge desktop.');
-    try {
-      if (tabStream) tabStream.getTracks().forEach(track => track.stop());
-      tabStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, preferCurrentTab: true });
-      if (!tabStream.getAudioTracks().length) {
-        tabStream.getTracks().forEach(track => track.stop()); tabStream = null;
-        return notify('Ulangi dan aktifkan “Share tab audio” saat memilih tab.');
-      }
-      const source = context.createMediaStreamSource(tabStream); source.connect(channels.get(3).input);
-      channels.get(3).sources.push({ source, stream: tabStream, kind: 'tab' });
+  // Pengaturan Channel 3 (In-App Browser Audio / YouTube Routing)
+  const captureTabBtn = $('#captureTab');
+  if (captureTabBtn) {
+    captureTabBtn.addEventListener('click', async () => {
+      if (!context) await startAudio();
       const note = $('#youtubeNote');
-      if (note) {
-        note.textContent = 'Audio browser/tab aktif di channel 3!';
-        note.style.color = '#c7fa54';
+      if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
+        if (note) {
+          note.textContent = 'Audio browser atas terhubung ke channel 3!';
+          note.style.color = '#c7fa54';
+        }
+        notify('Audio YouTube browser terhubung ke channel 3.');
+      } else {
+        if (tabStream) tabStream.getTracks().forEach(track => track.stop());
+        try {
+          tabStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, preferCurrentTab: true });
+          if (!tabStream.getAudioTracks().length) {
+            tabStream.getTracks().forEach(track => track.stop()); tabStream = null;
+            return notify('Aktifkan “Share tab audio” saat memilih tab.');
+          }
+          const source = context.createMediaStreamSource(tabStream); source.connect(channels.get(3).input);
+          channels.get(3).sources.push({ source, stream: tabStream, kind: 'tab' });
+          if (note) {
+            note.textContent = 'Audio browser/tab aktif di channel 3!';
+            note.style.color = '#c7fa54';
+          }
+          notify('Tab audio tersambung ke channel 3.');
+        } catch (error) {
+          notify('Tab audio gagal ditangkap.');
+        }
       }
-      notify('Tab audio tersambung ke channel 3.');
-      tabStream.getVideoTracks().forEach(track => track.addEventListener('ended', () => {
-        tabStream?.getAudioTracks().forEach(audio => audio.stop()); tabStream = null;
-        if (note) note.textContent = 'Tab audio disconnected.';
-      }));
-    } catch (error) {
-      notify(error.name === 'NotAllowedError' ? 'Berbagi tab dibatalkan.' : 'Tab audio gagal ditangkap.');
-    }
+    });
+  }
+
+  // Kirim perubahan fader Channel 3 ke WebView Browser Atas
+  const faderCh3 = $('#faderCh3');
+  if (faderCh3) {
+    faderCh3.addEventListener('input', (e) => {
+      const val = e.target.value;
+      applyLevel(3, val);
+      const volumeFloat = val / 100;
+      if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
+        window.AndroidBridge.setBrowserVolume(volumeFloat);
+      }
+    });
+  }
+
+  // Sinkronisasi tombol Mute Channel 3 dengan Browser Atas
+  const muteCh3 = $('#muteCh3');
+  if (muteCh3) {
+    muteCh3.addEventListener('click', () => {
+      setTimeout(() => {
+        const isMuted = muteCh3.classList.contains('active');
+        const vol = isMuted ? 0 : (faderCh3 ? faderCh3.value / 100 : 0.78);
+        if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
+          window.AndroidBridge.setBrowserVolume(vol);
+        }
+      }, 10);
+    });
   }
 
   const timeText = seconds => Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
@@ -308,7 +340,10 @@
     refreshChannelGains(); masterOutputGain(); notify('Semua level dan efek dikembalikan ke pengaturan awal.');
   });
 
-  $$('.channel-fader').forEach(input => input.addEventListener('input', () => applyLevel(Number(input.dataset.channel), input.value)));
+  $$('.channel-fader').forEach(input => input.addEventListener('input', () => {
+    const ch = Number(input.dataset.channel);
+    if (ch !== 3) applyLevel(ch, input.value);
+  }));
   $$('[data-pan]').forEach(input => input.addEventListener('input', () => updatePan(input)));
   $$('[data-fx]').forEach(input => input.addEventListener('input', () => applyEffect(input)));
 
@@ -321,9 +356,6 @@
   }));
 
   $$('[data-action="mic"]').forEach(button => button.addEventListener('click', () => connectMic(Number(button.dataset.channel))));
-
-  const captureTabBtn = $('#captureTab');
-  if (captureTabBtn) captureTabBtn.addEventListener('click', captureTab);
 
   // --- KONTROL TOMBOL BROWSER DI TOPBAR ---
   const openBrowserModal = $('#openBrowserModal');
