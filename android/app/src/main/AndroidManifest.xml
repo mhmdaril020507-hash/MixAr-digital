@@ -1,4 +1,3 @@
-
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -9,6 +8,10 @@
     <!-- IZIN AUDIO -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- IZIN FOREGROUND SERVICE MEDIA PROJECTION (Wajib Android 14+) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <!-- Opsional: Menjaga CPU aktif saat pemrosesan audio -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -21,6 +24,12 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
+
+        <!-- DEKLARASI FOREGROUND SERVICE -->
+        <service
+            android:name=".MediaCaptureService"
+            android:foregroundServiceType="mediaProjection"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"
