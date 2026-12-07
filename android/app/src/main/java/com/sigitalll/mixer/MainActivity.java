@@ -108,7 +108,7 @@ public class MainActivity extends BridgeActivity {
                 mainContainer.addView(
                     capWebView,
                     new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 );
@@ -455,12 +455,7 @@ public class MainActivity extends BridgeActivity {
             notifyCaptureStarted();
 
             audioCaptureThread = new Thread(() -> {
-                byte[] buffer =
-                    new byte[Math.max(
-                        minimumBufferSize,
-                        4096
-                    )];
-
+                byte[] buffer = new byte[2048];
                 int noReadCounter = 0;
 
                 while (isRecordingAudio
@@ -477,11 +472,6 @@ public class MainActivity extends BridgeActivity {
                             );
                     } catch (Exception error) {
                         Log.e(TAG, "AudioRecord read gagal", error);
-                        runOnUiThread(() ->
-                            notifyCaptureStopped(
-                                "Audio capture berhenti karena error."
-                            )
-                        );
                         break;
                     }
 
@@ -508,36 +498,23 @@ public class MainActivity extends BridgeActivity {
                                 org.json.JSONObject.quote(base64Audio);
 
                             mixerWebView.evaluateJavascript(
+                                "if(typeof window.pushBrowserPcm==='function'){" +
                                 "window.pushBrowserPcm("
                                     + safeData
-                                    + ",48000,2);",
-                                result -> Log.d(
-                                    TAG,
-                                    "pushBrowserPcm result=" + result
-                                )
+                                    + ",48000,2);" +
+                                "}",
+                                null
                             );
                         });
-                    } else if (readBytes == AudioRecord.ERROR_INVALID_OPERATION
-                            || readBytes == AudioRecord.ERROR_BAD_VALUE) {
-                        Log.e(
-                            TAG,
-                            "AudioRecord error: " + readBytes
-                        );
-
-                        runOnUiThread(() ->
-                            notifyCaptureStopped(
-                                "Capture PCM mengembalikan error."
-                            )
-                        );
-                        break;
                     } else {
                         noReadCounter++;
 
-                        if (noReadCounter > 100) {
-                            Log.w(
-                                TAG,
-                                "Tidak ada sampel audio playback."
-                            );
+                        if (noReadCounter > 50) {
+                            try {
+                                Thread.sleep(10);
+                            } catch (InterruptedException e) {
+                                break;
+                            }
                             noReadCounter = 0;
                         }
                     }
