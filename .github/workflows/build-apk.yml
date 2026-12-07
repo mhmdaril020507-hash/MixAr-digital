@@ -545,7 +545,7 @@ jobs:
               }
 
               @Override
-              protected void onDestroy() {
+              public void onDestroy() {
                   stopAudioCaptureInternal();
                   super.onDestroy();
               }
