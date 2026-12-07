@@ -274,7 +274,7 @@
     });
   }
 
-  // Kirim perubahan fader Channel 3 ke WebView Browser Atas
+  // Kirim perubahan fader Channel 3 ke Web Audio Engine dan WebView Browser Atas
   const faderCh3 = $('#faderCh3');
   if (faderCh3) {
     faderCh3.addEventListener('input', (e) => {
@@ -300,6 +300,13 @@
       }, 10);
     });
   }
+
+  // Penerima level meter dari bridge Android (Channel 3 Meter)
+  window.updateBrowserMeter = function(level) {
+    const normalized = Math.min(100, level * 1.5);
+    meter('meter3L', normalized);
+    meter('meter3R', normalized);
+  };
 
   const timeText = seconds => Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
   const player = $('#audioPlayer');
@@ -342,7 +349,7 @@
 
   $$('.channel-fader').forEach(input => input.addEventListener('input', () => {
     const ch = Number(input.dataset.channel);
-    if (ch !== 3) applyLevel(ch, input.value);
+    applyLevel(ch, input.value);
   }));
   $$('[data-pan]').forEach(input => input.addEventListener('input', () => updatePan(input)));
   $$('[data-fx]').forEach(input => input.addEventListener('input', () => applyEffect(input)));
