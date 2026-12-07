@@ -10,6 +10,7 @@ import android.media.AudioRecord;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -83,7 +84,7 @@ public class MainActivity extends BridgeActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT
                 ));
             }
-            // Daftarkan juga bridge pada capWebView agar komunikasi dua arah terbuka
+            // Daftarkan jembatan komunikasi pada capWebView
             capWebView.addJavascriptInterface(this, "AndroidBridge");
         }
 
@@ -111,7 +112,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Skrip pemantau status media untuk mencatat aktivitas pemutaran
+                // Script otomatisasi opsional untuk mendeteksi pemutaran media
                 String injectionScript = 
                     "if (!window._audioHookInitialized) {" +
                     "   window._audioHookInitialized = true;" +
@@ -121,10 +122,7 @@ public class MainActivity extends BridgeActivity {
                     "       for(var i=0; i<vids.length; i++) {" +
                     "           if(!vids[i].paused && !vids[i].ended) { active = true; break; }" +
                     "       }" +
-                    "       if(window.AndroidBridge && typeof window.AndroidBridge.onMediaPlayingState === 'function') {" +
-                    "           window.AndroidBridge.onMediaPlayingState(active);" +
-                    "       }" +
-                    "   }, 200);" +
+                    "   }, 500);" +
                     "}";
                 browserWebView.evaluateJavascript(injectionScript, null);
             }
@@ -225,36 +223,52 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    @JavascriptInterface
-    public void onMediaPlayingState(boolean isPlaying) {
-        // Memicu trigger visual meter berdasarkan status pemutaran aktif
-        int simulatedLevel = isPlaying ? (int)(Math.random() * 35) + 55 : 0;
-        runOnUiThread(() -> {
-            WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
-            if (capWebView != null) {
-                String js = "if(window.updateBrowserMeter) { window.updateBrowserMeter(" + simulatedLevel + "); }";
-                capWebView.evaluateJavascript(js, null);
-            }
-        });
-    }
+    // -------------------------------------------------------------------------
+    // INTEGRASI AUDIO CAPTURE (MEDIA PROJECTION & AUDIO RECORD) UNTUK APP.JS
+    // -------------------------------------------------------------------------
 
     @JavascriptInterface
-    public void requestAudioCapturePermission() {
+    public void startBrowserAudioCapture() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             if (projectionManager != null) {
                 Intent permissionIntent = projectionManager.createScreenCaptureIntent();
                 startActivityForResult(permissionIntent, REQUEST_MEDIA_PROJECTION);
             }
+        } else {
+            runOnUiThread(() -> {
+                WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+                if (capWebView != null) {
+                    capWebView.evaluateJavascript("if(typeof window.onBrowserCaptureStopped === 'function') { window.onBrowserCaptureStopped('Android minimal versi 10 (Q) diperlukan untuk audio capture.'); }", null);
+                }
+            });
         }
+    }
+
+    @JavascriptInterface
+    public void stopBrowserAudioCapture() {
+        stopAudioCaptureInternal();
+        runOnUiThread(() -> {
+            WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+            if (capWebView != null) {
+                capWebView.evaluateJavascript("if(typeof window.onBrowserCaptureStopped === 'function') { window.onBrowserCaptureStopped('Audio capture dihentikan.'); }", null);
+            }
+        });
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_MEDIA_PROJECTION && resultCode == RESULT_OK) {
-            if (projectionManager != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        if (requestCode == REQUEST_MEDIA_PROJECTION) {
+            if (resultCode == RESULT_OK && projectionManager != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 mediaProjection = projectionManager.getMediaProjection(resultCode, data);
                 startAudioCaptureService();
+            } else {
+                runOnUiThread(() -> {
+                    WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+                    if (capWebView != null) {
+                        capWebView.evaluateJavascript("if(typeof window.onBrowserCaptureStopped === 'function') { window.onBrowserCaptureStopped('Izin Audio Capture ditolak.'); }", null);
+                    }
+                });
             }
         }
     }
@@ -264,7 +278,7 @@ public class MainActivity extends BridgeActivity {
         if (mediaProjection == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return;
         
         try {
-            int sampleRate = 44100;
+            int sampleRate = 48000;
             int channelConfig = AudioFormat.CHANNEL_IN_STEREO;
             int audioFormat = AudioFormat.ENCODING_PCM_16BIT;
             int bufferSize = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioFormat);
@@ -288,24 +302,26 @@ public class MainActivity extends BridgeActivity {
             audioRecord.startRecording();
             isRecordingAudio = true;
 
+            // Beritahu app.js bahwa capture berhasil dimulai
+            runOnUiThread(() -> {
+                WebView capWebView = MainActivity.this.bridge != null ? MainActivity.this.bridge.getWebView() : null;
+                if (capWebView != null) {
+                    capWebView.evaluateJavascript("if(typeof window.onBrowserCaptureStarted === 'function') { window.onBrowserCaptureStarted(); }", null);
+                }
+            });
+
             audioCaptureThread = new Thread(() -> {
                 byte[] buffer = new byte[bufferSize];
                 while (isRecordingAudio) {
                     int read = audioRecord.read(buffer, 0, buffer.length);
                     if (read > 0) {
-                        // Hitung RMS sederhana dari buffer PCM untuk data meter LED
-                        long sum = 0;
-                        for (int i = 0; i < read; i += 2) {
-                            short sample = (short)((buffer[i+1] & 0xFF) << 8 | (buffer[i] & 0xFF));
-                            sum += sample * sample;
-                        }
-                        double rms = Math.sqrt(sum / (read / 2.0));
-                        int level = (int) Math.min(100, (rms / 32768.0) * 150);
+                        // Encode data PCM mentah ke Base64 agar dapat dibaca oleh fungsi pushBrowserPcm di app.js
+                        String base64Audio = Base64.encodeToString(buffer, 0, read, Base64.NO_WRAP);
 
                         runOnUiThread(() -> {
                             WebView capWebView = MainActivity.this.bridge != null ? MainActivity.this.bridge.getWebView() : null;
                             if (capWebView != null) {
-                                capWebView.evaluateJavascript("if(window.updateBrowserMeter) { window.updateBrowserMeter(" + level + "); }", null);
+                                capWebView.evaluateJavascript("window.pushBrowserPcm('" + base64Audio + "', 48000, 2);", null);
                             }
                         });
                     }
@@ -317,18 +333,26 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
+    private void stopAudioCaptureInternal() {
         isRecordingAudio = false;
         if (audioRecord != null) {
             try {
                 audioRecord.stop();
                 audioRecord.release();
             } catch (Exception ignored) {}
+            audioRecord = null;
         }
         if (mediaProjection != null) {
-            mediaProjection.stop();
+            try {
+                mediaProjection.stop();
+            } catch (Exception ignored) {}
+            mediaProjection = null;
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        stopAudioCaptureInternal();
     }
 }
