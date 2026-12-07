@@ -1,121 +1,150 @@
-package com.sigitalll.mixer;
+          mkdir -p android/app/src/main/java/com/sigitalll/mixer
+          cat << 'EOF' > android/app/src/main/java/com/sigitalll/mixer/MainActivity.java
+          package com.sigitalll.mixer;
 
-import android.annotation.SuppressLint;
-import android.os.Bundle;
-import android.view.View;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import androidx.appcompat.app.AppCompatActivity;
+          import android.annotation.SuppressLint;
+          import android.graphics.Bitmap;
+          import android.os.Bundle;
+          import android.view.KeyEvent;
+          import android.view.View;
+          import android.view.inputmethod.EditorInfo;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          
+          import com.getcapacitor.BridgeActivity;
+          import java.net.URLEncoder;
 
-public class MainActivity extends AppCompatActivity {
+          public class MainActivity extends BridgeActivity {
 
-    private WebView mainWebView;
-    private WebView dialogWebView;
-    private View browserDialogContainer; // Referensi untuk panel kontainer browser di atas
+              private WebView browserWebView;
+              private LinearLayout browserPanel;
+              private EditText urlInput;
+              private boolean isExpanded = false;
 
-    @SuppressLint("SetJavaScriptEnabled")
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+              private static final String HOME_HTML = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+                  "<style>body{margin:0;background:#26282b;color:#e8eaed;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:16px;box-sizing:border-box}" +
+                  "h2{font-weight:500;font-size:18px;margin-bottom:16px;color:#f1f3f4}" +
+                  ".search-row{display:flex;width:100%;max-width:460px;gap:8px;margin-bottom:20px}" +
+                  "input{flex:1;height:40px;border-radius:20px;border:1px solid #3c4043;background:#303134;color:#fff;padding:0 16px;font-size:13px;outline:none}" +
+                  "button.go{height:40px;padding:0 20px;border-radius:20px;border:1px solid #3c4043;background:#3c4043;color:#e8eaed;font-size:13px;cursor:pointer}" +
+                  ".shortcuts{display:flex;gap:12px;width:100%;max-width:460px;justify-content:center}" +
+                  ".card{flex:1;background:#303134;border:1px solid #3c4043;border-radius:10px;padding:14px 8px;text-align:center;text-decoration:none;color:#e8eaed;display:flex;flex-direction:column;align-items:center;gap:6px}" +
+                  ".card b{font-size:16px}.card span{font-size:11px;color:#bdc1c6}</style></head><body>" +
+                  "<h2>Cari atau ketik alamat</h2>" +
+                  "<form class='search-row' onsubmit=\"event.preventDefault();var q=document.getElementById('q').value.trim();if(q){location.href=q.includes('.')&&!q.includes(' ')?(q.startsWith('http')?q:'https://'+q):'https://www.google.com/search?q='+encodeURIComponent(q);}\">" +
+                  "<input id='q' placeholder='Cari di web'><button class='go' type='submit'>Cari</button></form>" +
+                  "<div class='shortcuts'>" +
+                  "<a class='card' href='https://m.youtube.com'><b>▶</b><span>YouTube</span></a>" +
+                  "<a class='card' href='https://www.google.com'><b>G</b><span>Google</span></a>" +
+                  "<a class='card' href='https://id.m.wikipedia.org'><b>W</b><span>Wikipedia</span></a>" +
+                  "</div></body></html>";
 
-        // 1. Inisialisasi WebView Utama (Aplikasi Mixer HTML/JS lokal di bagian bawah)
-        mainWebView = findViewById(R.id.mainWebView);
-        if (mainWebView != null) {
-            WebSettings settings = mainWebView.getSettings();
-            settings.setJavaScriptEnabled(true);
-            settings.setDomStorageEnabled(true);
-            settings.setMediaPlaybackRequiresUserGesture(false);
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-            
-            // Daftarkan Jembatan (Bridge) agar file web (app.js) bisa memanggil fungsi Android
-            mainWebView.addJavascriptInterface(this, "AndroidBridge");
+              @SuppressLint("SetJavaScriptEnabled")
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  setContentView(R.layout.activity_main);
 
-            mainWebView.setWebViewClient(new WebViewClient());
-            mainWebView.setWebChromeClient(new WebChromeClient());
-            mainWebView.loadUrl("file:///android_asset/index.html");
-        }
+                  browserPanel = findViewById(R.id.browserPanel);
+                  urlInput = findViewById(R.id.urlInput);
+                  browserWebView = findViewById(R.id.browserWebView);
 
-        // Inisialisasi kontainer panel browser di atas
-        browserDialogContainer = findViewById(R.id.browserDialog);
+                  // Gantikan WebView bawaan layout activity_main dengan bridge WebView Capacitor untuk bagian bawah
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      WebView capWebView = this.bridge.getWebView();
+                      LinearLayout rootLayout = findViewById(R.id.rootLayout); // Pastikan root layout memiliki id ini atau masukkan secara dinamis
+                      // Alternatif: pastikan container bawah menampung bridge webview
+                  }
 
-        // 2. Inisialisasi WebView Dialog In-App Browser (di bagian atas)
-        dialogWebView = findViewById(R.id.dialogWebView);
-        if (dialogWebView != null) {
-            WebSettings dialogSettings = dialogWebView.getSettings();
-            dialogSettings.setJavaScriptEnabled(true);
-            dialogSettings.setDomStorageEnabled(true);
-            dialogSettings.setMediaPlaybackRequiresUserGesture(false);
-            dialogSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                  // 1. Setup WebView Browser Atas
+                  WebSettings bSettings = browserWebView.getSettings();
+                  bSettings.setJavaScriptEnabled(true);
+                  bSettings.setDomStorageEnabled(true);
+                  bSettings.setMediaPlaybackRequiresUserGesture(false);
+                  bSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                  bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
 
-            dialogWebView.setWebViewClient(new WebViewClient() {
-                @Override
-                public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    view.loadUrl(url);
-                    return true;
-                }
-            });
-            dialogWebView.setWebChromeClient(new WebChromeClient());
-            
-            // Muat URL default YouTube mobile
-            dialogWebView.loadUrl("https://m.youtube.com");
-        }
-    }
+                  browserWebView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                          if (url != null && !url.startsWith("data:") && !url.equals("about:blank")) {
+                              urlInput.setText(url);
+                          } else {
+                              urlInput.setText("");
+                          }
+                      }
+                  });
+                  browserWebView.setWebChromeClient(new WebChromeClient());
+                  loadHomePage();
 
-    // --- FUNGSI BRIDGE YANG DAPAT DIPANGGIL DARI JAVASCRIPT (app.js) ---
-    @JavascriptInterface
-    public void openBrowser(String url) {
-        runOnUiThread(() -> {
-            // Tampilkan panel browser di atas
-            if (browserDialogContainer != null) {
-                browserDialogContainer.setVisibility(View.VISIBLE);
-            }
+                  // 2. Tombol Kontrol Browser Native
+                  Button btnBack = findViewById(R.id.btnBack);
+                  Button btnForward = findViewById(R.id.btnForward);
+                  Button btnReload = findViewById(R.id.btnReload);
+                  Button btnHome = findViewById(R.id.btnHome);
+                  Button btnToggleSize = findViewById(R.id.btnToggleSize);
+                  Button btnCloseBrowser = findViewById(R.id.btnCloseBrowser);
 
-            // Muat URL dan aktifkan fokus pada dialogWebView
-            if (dialogWebView != null) {
-                if (url != null && !url.isEmpty()) {
-                    dialogWebView.loadUrl(url);
-                }
-                dialogWebView.setVisibility(View.VISIBLE);
-                dialogWebView.requestFocus();
-            }
-        });
-    }
+                  btnBack.setOnClickListener(v -> {
+                      if (browserWebView.canGoBack()) browserWebView.goBack();
+                  });
+                  btnForward.setOnClickListener(v -> {
+                      if (browserWebView.canGoForward()) browserWebView.goForward();
+                  });
+                  btnReload.setOnClickListener(v -> browserWebView.reload());
+                  btnHome.setOnClickListener(v -> loadHomePage());
 
-    @JavascriptInterface
-    public void closeBrowser() {
-        runOnUiThread(() -> {
-            // Sembunyikan panel browser di atas
-            if (browserDialogContainer != null) {
-                browserDialogContainer.setVisibility(View.GONE);
-            }
-            if (dialogWebView != null) {
-                dialogWebView.setVisibility(View.GONE);
-            }
-        });
-    }
+                  btnCloseBrowser.setOnClickListener(v -> browserPanel.setVisibility(View.GONE));
 
-    // Menangani tombol kembali fisik/navigasi Android
-    @Override
-    public void onBackPressed() {
-        // Jika panel browser sedang terbuka dan halaman web di dalamnya bisa kembali, lakukan navigasi mundur di browser dulu
-        if (browserDialogContainer != null && browserDialogContainer.getVisibility() == View.VISIBLE) {
-            if (dialogWebView != null && dialogWebView.canGoBack()) {
-                dialogWebView.goBack();
-            } else {
-                // Jika sudah mentok, tutup panel browser
-                browserDialogContainer.setVisibility(View.GONE);
-                if (dialogWebView != null) {
-                    dialogWebView.setVisibility(View.GONE);
-                }
-            }
-        } else if (mainWebView != null && mainWebView.canGoBack()) {
-            mainWebView.goBack();
-        } else {
-            super.onBackPressed();
-        }
-    }
-}
+                  urlInput.setOnEditorActionListener((v, actionId, event) -> {
+                      if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                          navigateUrl(urlInput.getText().toString().trim());
+                          return true;
+                      }
+                      return false;
+                  });
+              }
+
+              private void loadHomePage() {
+                  urlInput.setText("");
+                  browserWebView.loadDataWithBaseURL("https://home.local", HOME_HTML, "text/html", "UTF-8", null);
+              }
+
+              private void navigateUrl(String query) {
+                  if (query.isEmpty()) return;
+                  try {
+                      if (query.startsWith("http://") || query.startsWith("https://")) {
+                          browserWebView.loadUrl(query);
+                      } else if (query.contains(".") && !query.includes(" ")) {
+                          browserWebView.loadUrl("https://" + query);
+                      } else {
+                          browserWebView.loadUrl("https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8"));
+                      }
+                  } catch (Exception e) {
+                      browserWebView.loadUrl("https://m.youtube.com");
+                  }
+              }
+
+              @JavascriptInterface
+              public void openBrowser(String url) {
+                  runOnUiThread(() -> {
+                      browserPanel.setVisibility(View.VISIBLE);
+                      if (url != null && !url.isEmpty()) {
+                          navigateUrl(url);
+                      }
+                  });
+              }
+
+              @JavascriptInterface
+              public void closeBrowser() {
+                  runOnUiThread(() -> browserPanel.setVisibility(View.GONE));
+              }
+          }
+          EOF
