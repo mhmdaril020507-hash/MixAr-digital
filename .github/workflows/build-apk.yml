@@ -23,17 +23,13 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install Dependencies & Init Capacitor
+      
+          
+      - name: Install Dependencies & Sync Capacitor
         run: |
-          mkdir -p www
-          cp index.html www/index.html
-          cp styles.css www/styles.css
-          cp app.js www/app.js
           npm install --legacy-peer-deps
-          rm -rf android
-          npx cap add android
           npx cap sync android
-
+          
       - name: Setup Custom Split-Screen Browser & MainActivity
         run: |
           mkdir -p android/app/src/main/res/layout
