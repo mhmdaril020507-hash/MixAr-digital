@@ -1,6 +1,5 @@
 {
   "appId": "com.sigitalll.mixer",
   "appName": "Mixer Sigitalll",
-  "webDir": "www",
-  "bundledWebRuntime": false
+  "webDir": "www"
 }
