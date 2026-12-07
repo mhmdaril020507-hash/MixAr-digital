@@ -159,21 +159,28 @@
           <footer class="strip-footer"><span class="footer-dot"></span> INPUT 02 <span class="footer-right">MONO</span></footer>
         </article>
 
-        <!-- CHANNEL 3 (BROWSER / STREAM ROUTING) -->
+                <!-- CHANNEL 3 (BROWSER / STREAM ROUTING) -->
         <article class="channel-strip media-strip" data-channel="3">
-          <header class="strip-header"><div><span class="channel-number">03</span><h2>STREAM</h2></div><span class="source-tag media-tag">ROUTING</span></header>
+          <header class="strip-header">
+            <div><span class="channel-number">03</span><h2>STREAM</h2></div>
+            <span class="source-tag media-tag">ROUTING</span>
+          </header>
           <div class="source-control media-source">
             <label class="input-label" for="captureTab">IN-APP BROWSER AUDIO</label>
-            <p style="font-size: 8px; color: #9aa2aa; margin: 4px 0 8px; line-height: 1.3;">Gunakan tombol menu <b>Browser</b> di atas untuk memutar YouTube/web, lalu tangkap suaranya ke fader ini.</p>
-            <button class="capture-button" id="captureTab"><span>◉</span> ROUTE BROWSER AUDIO</button>
+            <p style="font-size: 8px; color: #9aa2aa; margin: 4px 0 8px; line-height: 1.3;">
+              Putar video di panel browser atas, lalu hubungkan agar fader ini mengontrol volume &amp; meter suara YouTube.
+            </p>
+            <button class="capture-button" id="captureTab" type="button">
+              <span>◉</span> <b id="captureBtnText">ROUTE BROWSER AUDIO</b>
+            </button>
             <small class="capture-note" id="youtubeNote">Belum ada audio browser yang terhubung.</small>
           </div>
           <div class="media-spacer"></div>
           <div class="fader-with-meter">
             <div class="fader-area">
-              <div class="fader-readout"><output class="fader-db">-∞ dB</output></div>
+              <div class="fader-readout"><output class="fader-db" id="faderDb3">-∞ dB</output></div>
               <div class="fader-control">
-                <input class="channel-fader" type="range" min="0" max="100" value="78" data-channel="3" aria-label="Browser channel level">
+                <input class="channel-fader" id="faderCh3" type="range" min="0" max="100" value="78" data-channel="3" aria-label="Browser channel level">
                 <span class="fader-cap"><i></i></span>
                 <div class="fader-scale" aria-hidden="true">
                   <span>+10</span><span>+5</span><span class="zero">0</span><span>-5</span><span>-10</span><span>-20</span><span>-30</span><span>-40</span><span>-50</span><span>-60</span><span>∞</span>
@@ -187,9 +194,16 @@
               </div>
             </div>
           </div>
-          <div class="strip-bottom"><label class="pan-control"><span>PAN</span><input type="range" min="-100" max="100" value="0" data-pan="3" aria-label="Browser pan"><output>C</output></label><div class="channel-buttons"><button class="mix-toggle mute-toggle" data-toggle="mute" data-channel="3">MUTE</button><button class="mix-toggle solo-toggle" data-toggle="solo" data-channel="3">SOLO</button></div></div>
-          <footer class="strip-footer"><span class="footer-dot"></span> INPUT 03 <span class="footer-right">STEREO</span></footer>
+          <div class="strip-bottom">
+            <label class="pan-control"><span>PAN</span><input type="range" min="-100" max="100" value="0" data-pan="3" aria-label="Browser pan"><output>C</output></label>
+            <div class="channel-buttons">
+              <button class="mix-toggle mute-toggle" id="muteCh3" data-toggle="mute" data-channel="3">MUTE</button>
+              <button class="mix-toggle solo-toggle" id="soloCh3" data-toggle="solo" data-channel="3">SOLO</button>
+            </div>
+          </div>
+          <footer class="strip-footer"><span class="footer-dot" id="dotCh3"></span> INPUT 03 <span class="footer-right">STEREO</span></footer>
         </article>
+
 
         <!-- CHANNEL 4 -->
         <article class="channel-strip media-strip" data-channel="4">
