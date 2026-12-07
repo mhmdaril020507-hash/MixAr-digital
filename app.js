@@ -223,7 +223,7 @@
     if (!context || context.state === 'closed') return;
     for (let n = 1; n <= 4; n++) {
       const graph = channels.get(n);
-      if (graph) { meter(`meter${n}L`, meterValue(graph.left)); meter(`meter${n}R`, meterValue(graph.right)); }
+      if (graph && n !== 3) { meter(`meter${n}L`, meterValue(graph.left)); meter(`meter${n}R`, meterValue(graph.right)); }
     }
     const left = meterValue(masterL), right = meterValue(masterR);
     meter('meter5L', left); meter('meter5R', right); meter('masterMeterL', left); meter('masterMeterR', right);
@@ -240,7 +240,7 @@
     if (graph && context) graph.panner.pan.setTargetAtTime(value / 100, context.currentTime, 0.015);
   }
 
-  // Pengaturan Channel 3 (In-App Browser Audio / YouTube Routing via Android Bridge)
+  // Tombol Routing Channel 3
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) {
     captureTabBtn.addEventListener('click', async () => {
@@ -260,7 +260,7 @@
     });
   }
 
-  // Kirim perubahan fader Channel 3 ke Web Audio Engine dan WebView Browser Atas
+  // Fader Channel 3 Mengontrol Volume WebView Browser Atas
   const faderCh3 = $('#faderCh3');
   if (faderCh3) {
     faderCh3.addEventListener('input', (e) => {
@@ -273,7 +273,7 @@
     });
   }
 
-  // Sinkronisasi tombol Mute Channel 3 dengan Browser Atas
+  // Tombol Mute Channel 3
   const muteCh3 = $('#muteCh3');
   if (muteCh3) {
     muteCh3.addEventListener('click', () => {
@@ -287,7 +287,7 @@
     });
   }
 
-  // Penerima level meter dari bridge Android (Channel 3 Meter)
+  // Penerima level meter Channel 3 dari Android Bridge
   window.updateBrowserMeter = function(level) {
     const normalized = Math.min(100, level * 1.5);
     meter('meter3L', normalized);
@@ -350,7 +350,7 @@
 
   $$('[data-action="mic"]').forEach(button => button.addEventListener('click', () => connectMic(Number(button.dataset.channel))));
 
-  // --- KONTROL TOMBOL BROWSER DI TOPBAR ---
+  // Kontrol Tombol Browser di Topbar
   const openBrowserModal = $('#openBrowserModal');
   if (openBrowserModal) {
     openBrowserModal.addEventListener('click', () => {
@@ -389,7 +389,7 @@
         if (player.paused) {
           await player.play();
           if (playPlayer) playPlayer.textContent = 'Ⅱ';
-          if (playerState) playerState.textContent = 'PLAYING';
+          if (playPlayerState) playerState.textContent = 'PLAYING';
         } else {
           player.pause();
           if (playPlayer) playPlayer.textContent = '▶';
@@ -417,7 +417,7 @@
       const playPlayer = $('#playPlayer');
       const playerState = $('#playerState');
       if (playPlayer) playPlayer.textContent = '▶';
-      if (playerState) playerState.textContent = 'PLAYBACK COMPLETE';
+      if (playPlayerState) playerState.textContent = 'PLAYBACK COMPLETE';
     });
   }
 
@@ -427,7 +427,7 @@
   }
   $$('[data-fx]').forEach(applyEffect);
 
-  // Pengatur Tinggi Konsol Mixer Dinamis (Tombol ▲ dan ▼)
+  // Pengatur Tinggi Konsol Mixer Dinamis
   const consoleElement = $('.console');
   const expandBtn = $('#expandConsole');
   const shrinkBtn = $('#shrinkConsole');
