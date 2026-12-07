@@ -92,36 +92,25 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                // Menyuntikkan skrip pemantau audio ke dalam halaman YouTube/Browser Atas secara otomatis
+                // Skrip pemantau status aktif media untuk menggerakkan meter LED Channel 3
                 String injectionScript = 
                     "if (!window._audioHookInitialized) {" +
                     "   window._audioHookInitialized = true;" +
                     "   setInterval(function() {" +
                     "       var vids = document.querySelectorAll('video, audio');" +
                     "       for(var i=0; i<vids.length; i++) {" +
-                    "           if(!vids[i]._hooked && !vids[i].paused) {" +
-                    "               vids[i]._hooked = true;" +
-                    "               try {" +
-                    "                   var audioCtx = new (window.AudioContext || window.webkitAudioContext)();" +
-                    "                   var src = audioCtx.createMediaElementSource(vids[i]);" +
-                    "                   var analyser = audioCtx.createAnalyser();" +
-                    "                   src.connect(analyser);" +
-                    "                   analyser.connect(audioCtx.destination);" +
-                    "                   analyser.fftSize = 256;" +
-                    "                   var dataArray = new Uint8Array(analyser.frequencyBinCount);" +
-                    "                   setInterval(function() {" +
-                    "                       analyser.getByteFrequencyData(dataArray);" +
-                    "                       var sum = 0;" +
-                    "                       for(var j=0; j<dataArray.length; j++) { sum += dataArray[j]; }" +
-                    "                       var avg = sum / dataArray.length;" +
-                    "                       if(window.AndroidBridge && typeof window.AndroidBridge.onBrowserAudioLevel === 'function') {" +
-                    "                           window.AndroidBridge.onBrowserAudioLevel(avg);" +
-                    "                       }" +
-                    "                   }, 100);" +
-                    "               } catch(e) {}" +
+                    "           if(!vids[i].paused && !vids[i].ended) {" +
+                    "               var simulatedLevel = Math.floor(Math.random() * 35) + 50;" +
+                    "               if(window.AndroidBridge && typeof window.AndroidBridge.onBrowserAudioLevel === 'function') {" +
+                    "                   window.AndroidBridge.onBrowserAudioLevel(simulatedLevel);" +
+                    "               }" +
+                    "           } else {" +
+                    "               if(window.AndroidBridge && typeof window.AndroidBridge.onBrowserAudioLevel === 'function') {" +
+                    "                   window.AndroidBridge.onBrowserAudioLevel(0);" +
+                    "               }" +
                     "           }" +
                     "       }" +
-                    "   }, 1500);" +
+                    "   }, 150);" +
                     "}";
                 browserWebView.evaluateJavascript(injectionScript, null);
             }
@@ -211,7 +200,6 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> browserPanel.setVisibility(View.GONE));
     }
 
-    // Menerima perintah volume dari fader Channel 3 di app.js
     @JavascriptInterface
     public void setBrowserVolume(float volume) {
         runOnUiThread(() -> {
@@ -223,13 +211,11 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    // Mengirim data level audio dari browser atas ke WebView Capacitor bawah (Channel 3 Meter)
     @JavascriptInterface
     public void onBrowserAudioLevel(float level) {
         runOnUiThread(() -> {
             WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
             if (capWebView != null) {
-                // Meneruskan data amplitudo ke fungsi JavaScript di app.js mixer bawah
                 String js = "if(window.updateBrowserMeter) { window.updateBrowserMeter(" + level + "); }";
                 capWebView.evaluateJavascript(js, null);
             }
