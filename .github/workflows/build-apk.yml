@@ -27,16 +27,9 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build
-          npx cap add android || true
+          rm -rf android
+          npx cap add android
           npx cap sync android
-
-      - name: Verify Android Directory
-        run: |
-          if [ ! -d "android" ]; then
-            echo "Error: Direktori android gagal dibuat oleh Capacitor!"
-            exit 1
-          fi
-          ls -la android
           
       - name: Setup Custom Split-Screen Browser & MainActivity
         run: |
@@ -169,6 +162,7 @@ jobs:
           import android.graphics.Bitmap;
           import android.media.AudioAttributes;
           import android.media.AudioFormat;
+          import android.media.AudioPlaybackCaptureConfiguration;
           import android.media.AudioRecord;
           import android.media.projection.MediaProjection;
           import android.media.projection.MediaProjectionManager;
