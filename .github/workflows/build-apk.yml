@@ -144,12 +144,13 @@ jobs:
                       android:background="#202124" />
               </LinearLayout>
 
-              <!-- PANEL BAWAH: ANTARMUKA DIGITAL MIXER -->
-              <WebView
-                  android:id="@+id/mainWebView"
+              <!-- PANEL BAWAH: CONTAINER CAPACITOR (MIXER) -->
+              <LinearLayout
+                  android:id="@+id/mainWebViewContainer"
                   android:layout_width="match_parent"
                   android:layout_height="0dp"
-                  android:layout_weight="0.52" />
+                  android:layout_weight="0.52"
+                  android:orientation="vertical" />
 
           </LinearLayout>
           EOF
@@ -165,7 +166,6 @@ jobs:
           import android.view.View;
           import android.view.inputmethod.EditorInfo;
           import android.webkit.JavascriptInterface;
-          import android.webkit.PermissionRequest;
           import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
@@ -173,12 +173,12 @@ jobs:
           import android.widget.Button;
           import android.widget.EditText;
           import android.widget.LinearLayout;
-          import androidx.appcompat.app.AppCompatActivity;
+
+          import com.getcapacitor.BridgeActivity;
           import java.net.URLEncoder;
 
-          public class MainActivity extends AppCompatActivity {
+          public class MainActivity extends BridgeActivity {
 
-              private WebView mainWebView;
               private WebView browserWebView;
               private LinearLayout browserPanel;
               private EditText urlInput;
@@ -205,15 +205,28 @@ jobs:
               @SuppressLint("SetJavaScriptEnabled")
               @Override
               protected void onCreate(Bundle savedInstanceState) {
+                  setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar);
                   super.onCreate(savedInstanceState);
                   setContentView(R.layout.activity_main);
 
                   browserPanel = findViewById(R.id.browserPanel);
                   urlInput = findViewById(R.id.urlInput);
                   browserWebView = findViewById(R.id.browserWebView);
-                  mainWebView = findViewById(R.id.mainWebView);
 
-                  // 1. Setup WebView Browser Atas (YouTube / Web)
+                  WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+                  if (capWebView != null) {
+                      if (capWebView.getParent() != null) {
+                          ((android.view.ViewGroup) capWebView.getParent()).removeView(capWebView);
+                      }
+                      LinearLayout mainContainer = findViewById(R.id.mainWebViewContainer);
+                      if (mainContainer != null) {
+                          mainContainer.addView(capWebView, new LinearLayout.LayoutParams(
+                              LinearLayout.LayoutParams.MATCH_PARENT,
+                              LinearLayout.LayoutParams.MATCH_PARENT
+                          ));
+                      }
+                  }
+
                   WebSettings bSettings = browserWebView.getSettings();
                   bSettings.setJavaScriptEnabled(true);
                   bSettings.setDomStorageEnabled(true);
@@ -234,26 +247,6 @@ jobs:
                   browserWebView.setWebChromeClient(new WebChromeClient());
                   loadHomePage();
 
-                  // 2. Setup WebView Mixer Bawah
-                  WebSettings mSettings = mainWebView.getSettings();
-                  mSettings.setJavaScriptEnabled(true);
-                  mSettings.setDomStorageEnabled(true);
-                  mSettings.setAllowFileAccess(true);
-                  mSettings.setAllowContentAccess(true);
-                  mSettings.setMediaPlaybackRequiresUserGesture(false);
-                  mSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-
-                  mainWebView.addJavascriptInterface(this, "AndroidBridge");
-                  mainWebView.setWebViewClient(new WebViewClient());
-                  mainWebView.setWebChromeClient(new WebChromeClient() {
-                      @Override
-                      public void onPermissionRequest(final PermissionRequest request) {
-                          runOnUiThread(() -> request.grant(request.getResources()));
-                      }
-                  });
-                  mainWebView.loadUrl("file:///android_asset/public/index.html");
-
-                  // 3. Tombol Kontrol Browser Native
                   Button btnBack = findViewById(R.id.btnBack);
                   Button btnForward = findViewById(R.id.btnForward);
                   Button btnReload = findViewById(R.id.btnReload);
@@ -273,7 +266,8 @@ jobs:
                   btnToggleSize.setOnClickListener(v -> {
                       isExpanded = !isExpanded;
                       LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
-                      LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebView.getLayoutParams();
+                      View containerView = findViewById(R.id.mainWebViewContainer);
+                      LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) containerView.getLayoutParams();
                       if (isExpanded) {
                           bParams.weight = 0.72f;
                           mParams.weight = 0.28f;
@@ -282,7 +276,7 @@ jobs:
                           mParams.weight = 0.52f;
                       }
                       browserPanel.setLayoutParams(bParams);
-                      mainWebView.setLayoutParams(mParams);
+                      containerView.setLayoutParams(mParams);
                   });
 
                   btnCloseBrowser.setOnClickListener(v -> browserPanel.setVisibility(View.GONE));
@@ -335,8 +329,6 @@ jobs:
               public void onBackPressed() {
                   if (browserPanel.getVisibility() == View.VISIBLE && browserWebView.canGoBack()) {
                       browserWebView.goBack();
-                  } else if (mainWebView.canGoBack()) {
-                      mainWebView.goBack();
                   } else {
                       super.onBackPressed();
                   }
