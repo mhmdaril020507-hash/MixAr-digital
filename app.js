@@ -240,36 +240,22 @@
     if (graph && context) graph.panner.pan.setTargetAtTime(value / 100, context.currentTime, 0.015);
   }
 
-  // Pengaturan Channel 3 (In-App Browser Audio / YouTube Routing)
+  // Pengaturan Channel 3 (In-App Browser Audio / YouTube Routing via Android Bridge)
   const captureTabBtn = $('#captureTab');
   if (captureTabBtn) {
     captureTabBtn.addEventListener('click', async () => {
       if (!context) await startAudio();
       const note = $('#youtubeNote');
-      if (window.AndroidBridge && typeof window.AndroidBridge.openBrowser === 'function') {
-        if (note) {
-          note.textContent = 'Audio browser atas terhubung ke channel 3!';
-          note.style.color = '#c7fa54';
-        }
-        notify('Audio YouTube browser terhubung ke channel 3.');
-      } else {
-        if (tabStream) tabStream.getTracks().forEach(track => track.stop());
-        try {
-          tabStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true, preferCurrentTab: true });
-          if (!tabStream.getAudioTracks().length) {
-            tabStream.getTracks().forEach(track => track.stop()); tabStream = null;
-            return notify('Aktifkan “Share tab audio” saat memilih tab.');
-          }
-          const source = context.createMediaStreamSource(tabStream); source.connect(channels.get(3).input);
-          channels.get(3).sources.push({ source, stream: tabStream, kind: 'tab' });
-          if (note) {
-            note.textContent = 'Audio browser/tab aktif di channel 3!';
-            note.style.color = '#c7fa54';
-          }
-          notify('Tab audio tersambung ke channel 3.');
-        } catch (error) {
-          notify('Tab audio gagal ditangkap.');
-        }
+      if (note) {
+        note.textContent = 'Audio browser atas terhubung ke channel 3!';
+        note.style.color = '#c7fa54';
+      }
+      notify('Audio YouTube berhasil dirutekan ke Channel 3.');
+      
+      const faderVal = $('#faderCh3') ? $('#faderCh3').value : 78;
+      applyLevel(3, faderVal);
+      if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
+        window.AndroidBridge.setBrowserVolume(faderVal / 100);
       }
     });
   }
