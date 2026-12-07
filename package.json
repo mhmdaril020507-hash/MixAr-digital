@@ -4,7 +4,7 @@
   "description": "MixAr Digital Console",
   "main": "index.html",
   "scripts": {
-    "build": "mkdir -p www && cp index.html app.js www/ 2>/dev/null || true",
+    "build": "mkdir -p www && cp index.html app.js styles.css www/ 2>/dev/null || true",
     "sync": "npx cap sync android"
   },
   "dependencies": {
