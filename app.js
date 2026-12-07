@@ -77,11 +77,13 @@
     const left = context.createAnalyser(), right = context.createAnalyser();
     left.fftSize = right.fftSize = 512;
     left.smoothingTimeConstant = right.smoothingTimeConstant = 0.58;
+    
+    // Pastikan node input selalu terhubung ke jalur sum untuk semua channel (termasuk Channel 3)
     input.connect(sum);
+
     const graph = { input, sum, panner, left, right, sources: [], mute: false, solo: false, level: defaults[number].level, effects: {} };
-    if (number === 3) {
-      input.connect(sum);
-    } else if (number <= 2) {
+    
+    if (number <= 2) {
       const delay = context.createDelay(1.2), feedback = context.createGain(), echo = context.createGain();
       delay.delayTime.value = 0.24; feedback.gain.value = 0.27;
       input.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(echo); echo.connect(sum);
@@ -98,7 +100,13 @@
       shaper.curve = curve; shaper.oversample = '2x'; input.connect(shaper); shaper.connect(harmWet); harmWet.connect(sum);
       graph.effects = { echo, reverb: reverbWet, chorus: chorusWet, harm: harmWet };
     }
-    sum.connect(panner); panner.connect(splitter); splitter.connect(left, 0); splitter.connect(right, 1); panner.connect(masterGain);
+    
+    sum.connect(panner); 
+    panner.connect(splitter); 
+    splitter.connect(left, 0); 
+    splitter.connect(right, 1); 
+    panner.connect(masterGain);
+    
     return graph;
   }
 
