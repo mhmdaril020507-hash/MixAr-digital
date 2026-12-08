@@ -17,14 +17,16 @@
 
   let context = null;
   let masterGain = null;
+  let masterSplitter = null;
   let masterL = null;
   let masterR = null;
 
   let playerSource = null;
+  let playerBoundEl = null;
   let playerUrl = null;
   let toastTimer = 0;
 
-  // Browser audio input khusus Channel 3
+  // Bus khusus Channel 3 (Browser / Stream)
   let browserInputGain = null;
   let browserSourceLevel = 1.0;
   let browserPcmNextTime = 0;
@@ -49,7 +51,7 @@
   }
 
   // --------------------------------------------------
-  // GAIN DAN DECIBEL (LEBIH TERASA DI AREA TENGAH)
+  // GAIN DAN DECIBEL
   // --------------------------------------------------
 
   function dbFor(value) {
@@ -109,7 +111,7 @@
   }
 
   // --------------------------------------------------
-  // MASTER OUTPUT
+  // MASTER OUTPUT (CHANNEL 5)
   // --------------------------------------------------
 
   function masterOutputGain() {
@@ -132,11 +134,7 @@
       : gainFor(level) * (dimmed ? 0.25 : 1);
 
     masterGain.gain.cancelScheduledValues(context.currentTime);
-    masterGain.gain.setTargetAtTime(
-      gain,
-      context.currentTime,
-      0.008
-    );
+    masterGain.gain.setTargetAtTime(gain, context.currentTime, 0.008);
   }
 
   // --------------------------------------------------
@@ -159,7 +157,7 @@
   }
 
   // --------------------------------------------------
-  // CHANNEL GRAPH
+  // CHANNEL GRAPH (TERISOLASI PER CHANNEL 1-4)
   // --------------------------------------------------
 
   function makeChannel(number) {
@@ -179,9 +177,11 @@
     input.connect(sum);
 
     const graph = {
+      number,
       input,
       sum,
       panner,
+      splitter,
       left,
       right,
       sources: [],
@@ -191,8 +191,8 @@
       effects: {}
     };
 
-    // Efek Channel 1 dan 2 (khusus input mic)
-    if (number <= 2) {
+    // Efek hanya untuk Channel 1 & 2 (Mic)
+    if (number === 1 || number === 2) {
       const delay = context.createDelay(1.2);
       const feedback = context.createGain();
       const echo = context.createGain();
@@ -258,7 +258,6 @@
       };
     }
 
-    // CHANNEL METER & MASTER ROUTING
     sum.connect(panner);
     panner.connect(splitter);
     splitter.connect(left, 0);
@@ -268,37 +267,81 @@
     return graph;
   }
 
+  function ensurePlayerConnected() {
+    const audioPlayerEl = $('#audioPlayer');
+    const ch4 = channels.get(4);
+    if (!context || !ch4 || !audioPlayerEl) return;
+
+    if (!playerSource || playerBoundEl !== audioPlayerEl) {
+      try {
+        playerSource = context.createMediaElementSource(audioPlayerEl);
+        playerBoundEl = audioPlayerEl;
+      } catch (_) {
+        // Elemen sudah pernah di-bind ke MediaElementAudioSourceNode sebelumnya
+      }
+    }
+
+    if (playerSource) {
+      try {
+        playerSource.disconnect();
+      } catch (_) {}
+      playerSource.connect(ch4.input);
+    }
+  }
+
   function reconnectChannelGraph() {
     if (!context || !masterGain) return;
 
-    const splitter = context.createChannelSplitter(2);
-    masterL = context.createAnalyser();
-    masterR = context.createAnalyser();
-    masterL.fftSize = masterR.fftSize = 512;
-    masterL.smoothingTimeConstant = 0.65;
-    masterR.smoothingTimeConstant = 0.65;
+    if (!masterSplitter) {
+      masterSplitter = context.createChannelSplitter(2);
+    }
+    if (!masterL) {
+      masterL = context.createAnalyser();
+      masterL.fftSize = 512;
+      masterL.smoothingTimeConstant = 0.65;
+    }
+    if (!masterR) {
+      masterR = context.createAnalyser();
+      masterR.fftSize = 512;
+      masterR.smoothingTimeConstant = 0.65;
+    }
 
-    masterGain.disconnect();
-    masterGain.connect(splitter);
-    splitter.connect(masterL, 0);
-    splitter.connect(masterR, 1);
+    try {
+      masterGain.disconnect();
+      masterSplitter.disconnect();
+    } catch (_) {}
+
+    masterGain.connect(masterSplitter);
+    masterSplitter.connect(masterL, 0);
+    masterSplitter.connect(masterR, 1);
     masterGain.connect(context.destination);
 
+    // Channel 1-4 masing-masing terhubung ke meter sendiri & masterGain saja
     for (let n = 1; n <= 4; n++) {
       const graph = channels.get(n);
       if (!graph) continue;
-      graph.panner.disconnect();
-      graph.panner.connect(graph.left);
-      graph.panner.connect(graph.right);
+      try {
+        graph.panner.disconnect();
+        graph.splitter.disconnect();
+      } catch (_) {}
+      graph.panner.connect(graph.splitter);
+      graph.splitter.connect(graph.left, 0);
+      graph.splitter.connect(graph.right, 1);
       graph.panner.connect(masterGain);
     }
 
-    const browserChannel = channels.get(3);
-    if (browserChannel && browserInputGain) {
-      browserInputGain.disconnect();
+    // Channel 3 khusus menerima browserInputGain
+    const ch3 = channels.get(3);
+    if (ch3 && browserInputGain) {
+      try {
+        browserInputGain.disconnect();
+      } catch (_) {}
       browserInputGain.gain.value = browserSourceLevel;
-      browserInputGain.connect(browserChannel.input);
+      browserInputGain.connect(ch3.input);
     }
+
+    // Channel 4 khusus menerima audio player
+    ensurePlayerConnected();
   }
 
   // --------------------------------------------------
@@ -333,6 +376,12 @@
       });
 
       masterGain = context.createGain();
+      masterSplitter = context.createChannelSplitter(2);
+      masterL = context.createAnalyser();
+      masterR = context.createAnalyser();
+      masterL.fftSize = masterR.fftSize = 512;
+      masterL.smoothingTimeConstant = 0.65;
+      masterR.smoothingTimeConstant = 0.65;
 
       for (let n = 1; n <= 4; n++) {
         channels.set(n, makeChannel(n));
@@ -345,18 +394,14 @@
         sources: []
       });
 
-      const browserChannel = channels.get(3);
-      if (browserChannel) {
+      const ch3 = channels.get(3);
+      if (ch3) {
         browserInputGain = context.createGain();
         browserInputGain.gain.value = browserSourceLevel;
-        browserInputGain.connect(browserChannel.input);
+        browserInputGain.connect(ch3.input);
       }
 
-      const audioPlayerEl = $('#audioPlayer');
-      if (audioPlayerEl) {
-        playerSource = context.createMediaElementSource(audioPlayerEl);
-        playerSource.connect(channels.get(4).input);
-      }
+      ensurePlayerConnected();
 
       for (let n = 1; n <= 4; n++) {
         const graph = channels.get(n);
@@ -399,6 +444,9 @@
 
       context = null;
       browserInputGain = null;
+      masterSplitter = null;
+      masterL = null;
+      masterR = null;
     }
   }
 
@@ -498,11 +546,13 @@
   }
 
   // --------------------------------------------------
-  // EFFECT CONTROL
+  // EFFECT CONTROL (KHUSUS CHANNEL 1 & 2)
   // --------------------------------------------------
 
   function applyEffect(input) {
     const n = Number(input.dataset.channel);
+    if (n !== 1 && n !== 2) return;
+
     const effect = input.dataset.fx;
     const amount = Number(input.value);
     const parent = input.parentElement;
@@ -539,10 +589,31 @@
   }
 
   // --------------------------------------------------
-  // MICROPHONE INPUT (CHANNEL 1 & 2)
+  // MICROPHONE INPUT (KHUSUS CHANNEL 1 & 2)
   // --------------------------------------------------
 
+  function disconnectChannelMic(number) {
+    const graph = channels.get(number);
+    if (!graph) return;
+
+    graph.sources
+      .filter(item => item.kind === 'mic')
+      .forEach(item => {
+        try {
+          item.source?.disconnect();
+        } catch (_) {}
+        item.stream?.getTracks().forEach(track => {
+          try {
+            track.stop();
+          } catch (_) {}
+        });
+      });
+
+    graph.sources = graph.sources.filter(item => item.kind !== 'mic');
+  }
+
   async function connectMic(number) {
+    // Hanya boleh masuk ke Channel 1 atau Channel 2
     if (number !== 1 && number !== 2) return;
 
     if (!context) {
@@ -562,8 +633,12 @@
 
     if (!graph || !button) return;
 
+    // Jika sudah terhubung, klik ulang memutus mic dengan bersih agar tidak menumpuk
     if (graph.sources.some(item => item.kind === 'mic')) {
-      notify(`Mic sudah terhubung ke Channel ${number}.`);
+      disconnectChannelMic(number);
+      button.classList.remove('connected');
+      if (state) state.textContent = 'Microphone disconnected';
+      notify(`Microphone dilepas dari Channel ${number}.`);
       return;
     }
 
@@ -600,6 +675,7 @@
       button.classList.add('connected');
 
       track?.addEventListener('ended', () => {
+        disconnectChannelMic(number);
         if (state) {
           state.textContent = 'Microphone disconnected';
         }
@@ -609,6 +685,7 @@
       notify(`Microphone terhubung ke Channel ${number}.`);
     } catch (error) {
       console.error(error);
+      disconnectChannelMic(number);
 
       if (state) {
         state.textContent =
@@ -628,7 +705,7 @@
   }
 
   // --------------------------------------------------
-  // BROWSER SOURCE LEVEL & PCM RECEIVER (CHANNEL 3)
+  // BROWSER SOURCE LEVEL & PCM RECEIVER (KHUSUS CHANNEL 3)
   // --------------------------------------------------
 
   window.setBrowserSourceLevel = function(value01) {
@@ -721,7 +798,9 @@
       browserPcmSources.push(source);
 
       source.onended = () => {
-        source.disconnect();
+        try {
+          source.disconnect();
+        } catch (_) {}
         browserPcmSources = browserPcmSources.filter(item => item !== source);
         if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime - 0.01) {
           browserPcmActive = false;
@@ -844,7 +923,7 @@
   }
 
   // --------------------------------------------------
-  // AUDIO PLAYER
+  // AUDIO PLAYER (KHUSUS CHANNEL 4)
   // --------------------------------------------------
 
   const timeText = seconds =>
@@ -917,7 +996,7 @@
         graph.solo = false;
       }
 
-      if (n <= 2) {
+      if (n === 1 || n === 2) {
         for (const [effect, value] of Object.entries(defaults[n].effects)) {
           const control = $(`[data-fx="${effect}"][data-channel="${n}"]`);
           if (control) {
@@ -982,7 +1061,10 @@
 
   $$('[data-action="mic"]').forEach(button => {
     button.addEventListener('click', () => {
-      connectMic(Number(button.dataset.channel));
+      const ch = Number(button.dataset.channel);
+      if (ch === 1 || ch === 2) {
+        connectMic(ch);
+      }
     });
   });
 
@@ -1009,6 +1091,7 @@
     playerUrl = URL.createObjectURL(file);
     player.src = playerUrl;
     player.load();
+    ensurePlayerConnected();
 
     const fileNameEl = $('#fileName');
     const playerStateEl = $('#playerState');
@@ -1018,7 +1101,7 @@
     if (playerStateEl) playerStateEl.textContent = 'FILE LOADED';
     if (playerProgressEl) playerProgressEl.style.width = '0%';
 
-    notify(`${file.name} berhasil dimuat ke player.`);
+    notify(`${file.name} berhasil dimuat ke player (Channel 4).`);
   });
 
   $('#playPlayer')?.addEventListener('click', async () => {
@@ -1032,6 +1115,8 @@
 
     if (!context) {
       await startAudio();
+    } else {
+      ensurePlayerConnected();
     }
 
     try {
@@ -1138,13 +1223,8 @@
   window.addEventListener('pagehide', () => {
     window.stopBrowserPcm();
 
-    for (const graph of channels.values()) {
-      graph.sources?.forEach(item => {
-        item.stream?.getTracks().forEach(track => {
-          track.stop();
-        });
-      });
-    }
+    disconnectChannelMic(1);
+    disconnectChannelMic(2);
 
     if (playerUrl) {
       URL.revokeObjectURL(playerUrl);
