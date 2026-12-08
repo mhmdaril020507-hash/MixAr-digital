@@ -159,30 +159,18 @@
           <footer class="strip-footer"><span class="footer-dot"></span> INPUT 02 <span class="footer-right">MONO</span></footer>
         </article>
 
-        <!-- CHANNEL 3 (BROWSER / STREAM ROUTING + PRE-GAIN) -->
+        <!-- CHANNEL 3 (BROWSER / STREAM ROUTING) -->
         <article class="channel-strip media-strip" data-channel="3">
           <header class="strip-header">
             <div><span class="channel-number">03</span><h2>STREAM</h2></div>
             <span class="source-tag media-tag">ROUTING</span>
           </header>
           <div class="source-control media-source">
-            <label class="input-label" for="captureTab">IN-APP BROWSER AUDIO</label>
+            <label class="input-label">IN-APP BROWSER AUDIO</label>
             <p style="font-size: 8px; color: #9aa2aa; margin: 4px 0 8px; line-height: 1.3;">
-              Putar video di panel browser atas, lalu hubungkan agar fader ini mengontrol volume &amp; meter suara YouTube.
+              Putar YouTube di browser atas; gunakan volume YouTube &amp; fader Channel 3 untuk mengatur level suara dan meter.
             </p>
-            <button class="capture-button" id="captureTab" type="button">
-              <span>◉</span> <b id="captureBtnText">ROUTE BROWSER AUDIO</b>
-            </button>
-            <small class="capture-note" id="youtubeNote">Belum ada audio browser yang terhubung.</small>
-            
-            <!-- TAMBAHAN: Fader pre-gain khusus browser sebelum masuk channel 3 -->
-            <div class="browser-pregain-container" style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);">
-              <div style="display: flex; justify-content: space-between; font-size: 9px; color: #9aa2aa; margin-bottom: 4px;">
-                <span>BROWSER PRE-GAIN</span>
-                <output id="preGainVal">80%</output>
-              </div>
-              <input type="range" id="browserPreGain" min="0" max="100" value="80" style="width: 100%; accent-color: #c7fa54;" aria-label="Browser pre-gain volume">
-            </div>
+            <small class="capture-note" id="youtubeNote">Menunggu audio browser...</small>
           </div>
           <div class="media-spacer"></div>
           <div class="fader-with-meter">
@@ -295,3 +283,4 @@
   <script src="app.js"></script>
 </body>
 </html>
+  
