@@ -24,7 +24,7 @@
   let playerUrl = null;
   let toastTimer = 0;
 
-  // Browser audio input untuk Channel 3
+  // Browser audio input khusus Channel 3 (terpisah dari Channel 1-2 mic)
   let browserInputGain = null;
   let browserSourceLevel = 1.0;
   let browserPcmNextTime = 0;
@@ -183,9 +183,8 @@
       effects: {}
     };
 
-    // Efek Channel 1 dan 2
+    // Efek Channel 1 dan 2 (khusus input mic)
     if (number <= 2) {
-      // ECHO
       const delay = context.createDelay(1.2);
       const feedback = context.createGain();
       const echo = context.createGain();
@@ -199,7 +198,6 @@
       delay.connect(echo);
       echo.connect(sum);
 
-      // REVERB
       const reverb = context.createConvolver();
       const reverbWet = context.createGain();
 
@@ -209,7 +207,6 @@
       reverb.connect(reverbWet);
       reverbWet.connect(sum);
 
-      // CHORUS
       const chorusDelay = context.createDelay(0.1);
       const chorusWet = context.createGain();
 
@@ -228,7 +225,6 @@
       chorusDelay.connect(chorusWet);
       chorusWet.connect(sum);
 
-      // HARMONIC
       const shaper = context.createWaveShaper();
       const harmWet = context.createGain();
 
@@ -264,6 +260,39 @@
     return graph;
   }
 
+  function reconnectChannelGraph() {
+    if (!context || !masterGain) return;
+
+    const splitter = context.createChannelSplitter(2);
+    masterL = context.createAnalyser();
+    masterR = context.createAnalyser();
+    masterL.fftSize = masterR.fftSize = 512;
+    masterL.smoothingTimeConstant = 0.65;
+    masterR.smoothingTimeConstant = 0.65;
+
+    masterGain.disconnect();
+    masterGain.connect(splitter);
+    splitter.connect(masterL, 0);
+    splitter.connect(masterR, 1);
+    masterGain.connect(context.destination);
+
+    for (let n = 1; n <= 4; n++) {
+      const graph = channels.get(n);
+      if (!graph) continue;
+      graph.panner.disconnect();
+      graph.panner.connect(graph.left);
+      graph.panner.connect(graph.right);
+      graph.panner.connect(masterGain);
+    }
+
+    const browserChannel = channels.get(3);
+    if (browserChannel && browserInputGain) {
+      browserInputGain.disconnect();
+      browserInputGain.gain.value = browserSourceLevel;
+      browserInputGain.connect(browserChannel.input);
+    }
+  }
+
   // --------------------------------------------------
   // START AUDIO ENGINE
   // --------------------------------------------------
@@ -273,6 +302,8 @@
       if (context.state === 'suspended') {
         await context.resume().catch(() => {});
       }
+      reconnectChannelGraph();
+      masterOutputGain();
       updateEngine();
       animateMeters();
       return;
@@ -292,29 +323,12 @@
         latencyHint: 'interactive'
       });
 
-      // MASTER
       masterGain = context.createGain();
 
-      const splitter = context.createChannelSplitter(2);
-
-      masterL = context.createAnalyser();
-      masterR = context.createAnalyser();
-
-      masterL.fftSize = masterR.fftSize = 512;
-      masterL.smoothingTimeConstant = 0.65;
-      masterR.smoothingTimeConstant = 0.65;
-
-      masterGain.connect(splitter);
-      splitter.connect(masterL, 0);
-      splitter.connect(masterR, 1);
-      masterGain.connect(context.destination);
-
-      // CHANNEL 1-4
       for (let n = 1; n <= 4; n++) {
         channels.set(n, makeChannel(n));
       }
 
-      // CHANNEL 5 MASTER
       channels.set(5, {
         level: defaults[5].level,
         mute: false,
@@ -322,24 +336,19 @@
         sources: []
       });
 
-      // BROWSER INPUT -> CHANNEL 3
       const browserChannel = channels.get(3);
-
       if (browserChannel) {
         browserInputGain = context.createGain();
         browserInputGain.gain.value = browserSourceLevel;
         browserInputGain.connect(browserChannel.input);
       }
 
-      // AUDIO PLAYER -> CHANNEL 4
       const audioPlayerEl = $('#audioPlayer');
-
       if (audioPlayerEl) {
         playerSource = context.createMediaElementSource(audioPlayerEl);
         playerSource.connect(channels.get(4).input);
       }
 
-      // PAN & GAIN INITIALIZATION
       for (let n = 1; n <= 4; n++) {
         const graph = channels.get(n);
         const panInput = $(`[data-pan="${n}"]`);
@@ -353,11 +362,11 @@
         }
       }
 
-      // EFFECT INITIALIZATION
       for (const input of $$('[data-fx]')) {
         applyEffect(input);
       }
 
+      reconnectChannelGraph();
       masterOutputGain();
 
       if (context.state === 'suspended') {
@@ -376,6 +385,26 @@
       context = null;
       browserInputGain = null;
     }
+  }
+
+  window.refreshAudioOutputRoute = async function() {
+    if (!context || context.state === 'closed') {
+      await startAudio();
+      return;
+    }
+    if (context.state === 'suspended') {
+      await context.resume().catch(() => {});
+    }
+    reconnectChannelGraph();
+    masterOutputGain();
+    updateEngine();
+    animateMeters();
+  };
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+    navigator.mediaDevices.addEventListener('devicechange', () => {
+      window.refreshAudioOutputRoute().catch(() => {});
+    });
   }
 
   // --------------------------------------------------
@@ -492,10 +521,12 @@
   }
 
   // --------------------------------------------------
-  // MICROPHONE INPUT
+  // MICROPHONE INPUT (CHANNEL 1 & 2)
   // --------------------------------------------------
 
   async function connectMic(number) {
+    if (number !== 1 && number !== 2) return;
+
     if (!context) {
       await startAudio();
     }
@@ -527,8 +558,8 @@
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
+          echoCancellation: true,
+          noiseSuppression: true,
           autoGainControl: false
         }
       });
@@ -633,12 +664,10 @@
         return false;
       }
 
-      if (!browserPcmActive) {
-        const note = $('#youtubeNote');
-        if (note) {
-          note.textContent = 'Audio browser aktif di Channel 3';
-          note.style.color = '#c7fa54';
-        }
+      const note = $('#youtubeNote');
+      if (note) {
+        note.textContent = 'Audio browser aktif di Channel 3';
+        note.style.color = '#c7fa54';
       }
 
       const audioBuffer = context.createBuffer(channelsCount, frameCount, rate);
@@ -663,8 +692,9 @@
       source.connect(browserInputGain);
 
       const now = context.currentTime;
-      if (!browserPcmActive || browserPcmNextTime < now) {
-        browserPcmNextTime = now + 0.035;
+      // Toleransi jitter agar suara/meter Channel 3 tidak turun saat jeda kecil paket
+      if (!browserPcmActive || browserPcmNextTime < now - 0.02 || browserPcmNextTime > now + 0.35) {
+        browserPcmNextTime = now + 0.05;
       }
 
       source.start(browserPcmNextTime);
@@ -675,7 +705,7 @@
       source.onended = () => {
         source.disconnect();
         browserPcmSources = browserPcmSources.filter(item => item !== source);
-        if (browserPcmSources.length === 0) {
+        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime - 0.02) {
           browserPcmActive = false;
         }
       };
@@ -1080,10 +1110,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      updateEngine();
-      if (context && context.state === 'suspended') {
-        context.resume().catch(() => {});
-      }
+      window.refreshAudioOutputRoute().catch(() => {});
     }
   });
 
@@ -1092,7 +1119,9 @@
 
     for (const graph of channels.values()) {
       graph.sources?.forEach(item => {
-        item.stream?.getTracks().forEach(track => track.stop());
+        item.stream?.getTracks().forEach(track => {
+          track.stop();
+        });
       });
     }
 
