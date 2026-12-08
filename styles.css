@@ -3,15 +3,10 @@
 :root {
   color-scheme: dark;
   --bg: #0d0f12;
-  --panel: #14171b;
-  --panel2: #191d22;
   --line: #292e34;
-  --muted: #737b84;
   --text: #f2f4f5;
   --lime: #c7fa54;
   --cyan: #5bd6cf;
-  --orange: #ff9b5e;
-  --red: #ff625f;
   --mono: 'DM Mono', monospace;
   --sans: 'Manrope', sans-serif;
 }
@@ -20,11 +15,12 @@
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
   width: 100vw;
-  height: 100dvh; /* Diperbarui agar stabil di perangkat mobile/Android */
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -32,7 +28,7 @@ html, body {
 }
 
 /* ========================================================================== */
-/* SPLIT SCREEN APP SHELL (BROWSER DI ATAS, MIXER DI BAWAH)                   */
+/* APP SHELL & TOPBAR                                                         */
 /* ========================================================================== */
 .app-shell {
   width: 100%;
@@ -43,9 +39,6 @@ html, body {
   justify-content: space-between;
 }
 
-/* ========================================================================== */
-/* TOPBAR & INTRO                                                             */
-/* ========================================================================== */
 .topbar {
   height: 52px;
   display: flex;
@@ -125,7 +118,7 @@ html, body {
 
 .engine-status {
   font: 9px var(--mono);
-  letter-spacing: .8px;
+  letter-spacing: 0.8px;
   color: #969da5;
   gap: 6px;
 }
@@ -133,9 +126,12 @@ html, body {
 .status-light,
 .live-dot {
   display: inline-block;
+  border-radius: 50%;
+}
+
+.status-light {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
   background: #50565c;
 }
 
@@ -155,6 +151,9 @@ html, body {
   cursor: pointer;
 }
 
+/* ========================================================================== */
+/* INTRO & MASTER CARD                                                        */
+/* ========================================================================== */
 .intro-row {
   display: flex;
   justify-content: space-between;
@@ -218,13 +217,13 @@ h1 span {
 
 .master-overline {
   font: 8px var(--mono);
-  letter-spacing: .9px;
+  letter-spacing: 0.9px;
   color: #89919a;
 }
 
 .master-card-copy strong {
   font: 500 15px var(--mono);
-  letter-spacing: -.6px;
+  letter-spacing: -0.6px;
 }
 
 .master-card-copy strong small {
@@ -261,7 +260,7 @@ h1 span {
   height: 0;
   background: linear-gradient(to top, #68d98b 0 68%, #d6f455 82%, #ff7a52 100%);
   border-radius: 2px;
-  transition: height .08s;
+  transition: height 0.08s;
 }
 
 .master-power {
@@ -272,13 +271,13 @@ h1 span {
   color: var(--lime);
   border-radius: 4px;
   font: 9px var(--mono);
-  letter-spacing: .55px;
+  letter-spacing: 0.55px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: .2s;
+  transition: 0.2s;
 }
 
 .master-power:hover {
@@ -358,7 +357,7 @@ h1 span {
   border-radius: 3px;
   color: #a9b0b6;
   font: 8.5px var(--mono);
-  letter-spacing: .3px;
+  letter-spacing: 0.3px;
   cursor: pointer;
 }
 
@@ -400,7 +399,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* HEADER & TOP CONTROLS                                                      */
+/* STRIP HEADER & SOURCE CONTROLS                                             */
 /* ========================================================================== */
 .strip-header {
   height: 24px;
@@ -423,7 +422,7 @@ h1 span {
 
 .strip-header h2 {
   font-size: 11px;
-  letter-spacing: .55px;
+  letter-spacing: 0.55px;
   margin: 0;
   font-weight: 700;
 }
@@ -432,7 +431,7 @@ h1 span {
   padding: 2px 4px;
   border-radius: 2px;
   font: 7.5px var(--mono);
-  letter-spacing: .45px;
+  letter-spacing: 0.45px;
 }
 
 .mic-tag {
@@ -526,7 +525,7 @@ h1 span {
   align-items: center;
   color: #fff;
   font: 8.5px var(--mono);
-  letter-spacing: .8px;
+  letter-spacing: 0.8px;
 }
 
 .fx-badge {
@@ -563,7 +562,7 @@ h1 span {
   opacity: 0;
   z-index: 2;
   cursor: ns-resize;
-  touch-action: none; /* Dioptimalkan untuk sentuhan Android */
+  touch-action: none;
 }
 
 .knob-label-group {
@@ -585,10 +584,10 @@ h1 span {
   display: block;
   position: relative;
   transform: rotate(var(--knob-angle));
-  transition: transform .12s;
+  transition: transform 0.12s;
 }
 
-.knob:before {
+.knob::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -613,7 +612,7 @@ h1 span {
 
 .knob-name {
   font: 9px var(--mono);
-  letter-spacing: .4px;
+  letter-spacing: 0.4px;
   color: #b3bac2;
 }
 
@@ -626,7 +625,7 @@ h1 span {
 /* MEDIA & MASTER TOP SECTIONS                                                */
 /* ========================================================================== */
 .media-source {
-  height: auto; /* Diperbarui agar fleksibel menampung pre-gain browser */
+  height: auto;
   flex-shrink: 0;
 }
 
@@ -634,7 +633,7 @@ h1 span {
   display: block;
   color: #9aa2aa;
   font: 8px var(--mono);
-  letter-spacing: .55px;
+  letter-spacing: 0.55px;
   margin-bottom: 3px;
 }
 
@@ -647,7 +646,7 @@ h1 span {
   color: #c8ef91;
   border-radius: 3px;
   font: 7.5px var(--mono);
-  letter-spacing: .15px;
+  letter-spacing: 0.15px;
   cursor: pointer;
 }
 
@@ -801,7 +800,7 @@ h1 span {
 .master-routing b {
   font: 7.5px var(--mono);
   color: #dce5d2;
-  letter-spacing: .4px;
+  letter-spacing: 0.4px;
 }
 
 .master-routing small {
@@ -819,7 +818,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* MEDIA SPACER & FADER KESEJARAN                                             */
+/* FADERS & METERS                                                            */
 /* ========================================================================== */
 .media-spacer,
 .media-spacer-channel {
@@ -832,9 +831,8 @@ h1 span {
   align-items: flex-end;
   gap: 6px;
   flex: 0 0 auto;
-  height: clamp(190px, 28vh, 300px); /* Dioptimalkan agar muat dengan pre-gain */
-  padding-bottom: 8px;
-  padding-top: 2px;
+  height: clamp(190px, 28vh, 300px);
+  padding: 2px 0 8px;
 }
 
 .fader-area {
@@ -852,7 +850,7 @@ h1 span {
   align-items: center;
   font: 7.5px var(--mono);
   color: #fff;
-  letter-spacing: .35px;
+  letter-spacing: 0.35px;
   flex-shrink: 0;
   margin-bottom: 10px;
 }
@@ -862,25 +860,35 @@ h1 span {
   color: #d2d8df;
 }
 
-/* ========================================================================== */
-/* FADER CONTROL & SKALA                                                      */
-/* ========================================================================== */
 .fader-control {
   flex: 1;
   position: relative;
   width: 100%;
   min-height: 0;
-  background-image: 
-    repeating-linear-gradient(
-      to bottom,
-      rgba(255, 255, 255, 0.32) 0px,
-      rgba(255, 255, 255, 0.32) 1px,
-      transparent 1px,
-      transparent calc((100% - 1px) / 10)
-    );
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.32) 0,
+    rgba(255, 255, 255, 0.32) 1px,
+    transparent 1px,
+    transparent calc((100% - 1px) / 10)
+  );
   background-size: 34px 100%;
   background-position: center top;
   background-repeat: no-repeat;
+}
+
+.fader-control::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: linear-gradient(90deg, #111316 0%, #262a30 50%, #14171a 100%);
+  border-radius: 99px;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.12);
+  z-index: 1;
 }
 
 .fader-control::after {
@@ -899,22 +907,6 @@ h1 span {
   mask-image: linear-gradient(90deg, #000 0 34%, transparent 34% 66%, #000 66% 100%);
 }
 
-.fader-control::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  background: linear-gradient(90deg, #111316 0%, #262a30 50%, #14171a 100%);
-  border-radius: 99px;
-  box-shadow: 
-    inset 0 2px 4px rgba(0, 0, 0, 0.9),
-    0 1px 0 rgba(255, 255, 255, 0.12);
-  z-index: 1;
-}
-
 .channel-fader {
   position: absolute;
   z-index: 4;
@@ -929,7 +921,7 @@ h1 span {
   direction: rtl;
   cursor: pointer;
   opacity: 0;
-  touch-action: none; /* Mencegah scrolling layar saat menggeser fader di Android */
+  touch-action: none;
 }
 
 .fader-cap {
@@ -942,18 +934,19 @@ h1 span {
   width: 26px;
   height: 38px;
   border-radius: 3px;
-  background: 
-    linear-gradient(180deg, 
-      transparent 0%, 
-      transparent 47%, 
-      #f2f4f5 47%, 
-      #ffffff 50%, 
-      #cfd4d8 53%, 
+  background:
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      transparent 47%,
+      #f2f4f5 47%,
+      #ffffff 50%,
+      #cfd4d8 53%,
       transparent 53%
     ),
     repeating-linear-gradient(
       180deg,
-      #4b5158 0px,
+      #4b5158 0,
       #272b30 2px,
       #14171a 5px,
       #34393f 6px
@@ -962,7 +955,7 @@ h1 span {
   border-bottom: 1px solid #0b0d0f;
   border-left: 1px solid #454c54;
   border-right: 1px solid #1e2226;
-  box-shadow: 
+  box-shadow:
     3px 5px 8px rgba(0, 0, 0, 0.75),
     1px 1px 2px rgba(0, 0, 0, 0.9),
     inset 0 2px 3px rgba(255, 255, 255, 0.22),
@@ -1011,9 +1004,6 @@ h1 span {
   font-weight: 700;
 }
 
-/* ========================================================================== */
-/* METER AREA                                                                 */
-/* ========================================================================== */
 .meter-area {
   width: 12px;
   height: 100%;
@@ -1048,7 +1038,7 @@ h1 span {
   right: 0;
   height: 0;
   background: linear-gradient(to top, #4dad7d 0%, #71cd73 62%, #c5e94b 83%, #ffad48 94%, #ff5b52 100%);
-  transition: height .085s linear;
+  transition: height 0.085s linear;
 }
 
 .master-meter-track .meter-fill {
@@ -1077,10 +1067,9 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* STRIP BOTTOM & FOOTER                                                      */
+/* STRIP BOTTOM, FOOTER & HEIGHT CONTROLS                                     */
 /* ========================================================================== */
 .strip-bottom {
-  margin-top: 0;
   padding: 6px 0;
   border-top: 1px solid #3c454f;
   display: flex;
@@ -1097,7 +1086,7 @@ h1 span {
   gap: 1px;
   color: #fff;
   font: 7.5px var(--mono);
-  letter-spacing: .4px;
+  letter-spacing: 0.4px;
 }
 
 .pan-control input {
@@ -1168,7 +1157,7 @@ h1 span {
   font: 7.5px var(--mono);
 }
 
-.master-pan-label span:last-child {
+.master-bottom .master-pan-label span:last-child {
   color: #788174;
 }
 
@@ -1188,7 +1177,7 @@ h1 span {
   gap: 6px;
   color: #9aa2aa;
   font: 7.5px var(--mono);
-  letter-spacing: .5px;
+  letter-spacing: 0.5px;
   flex-shrink: 0;
 }
 
@@ -1216,7 +1205,7 @@ h1 span {
   justify-content: space-between;
   color: #727c86;
   font: 7.5px var(--mono);
-  letter-spacing: .55px;
+  letter-spacing: 0.55px;
   flex-shrink: 0;
 }
 
@@ -1239,6 +1228,32 @@ h1 span {
   box-shadow: 0 0 5px #c7fa5470;
 }
 
+.console-height-controls {
+  display: flex;
+  gap: 2px;
+  background: #1c2228;
+  border: 1px solid #3c454f;
+  border-radius: 3px;
+  padding: 2px;
+}
+
+.height-btn {
+  background: transparent;
+  border: none;
+  color: var(--lime);
+  font-size: 8.5px;
+  width: 18px;
+  height: 16px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.height-btn:hover {
+  background: rgba(199, 250, 84, 0.15);
+  border-radius: 2px;
+}
+
 /* ========================================================================== */
 /* TOAST & DIALOG                                                             */
 /* ========================================================================== */
@@ -1248,7 +1263,7 @@ h1 span {
   left: 50%;
   transform: translate(-50%, 20px);
   background: #20262c;
-  border: 1px solid #5d6771;
+  border: 1px solid var(--line);
   color: #e6ebea;
   padding: 10px 15px;
   border-radius: 4px;
@@ -1256,7 +1271,7 @@ h1 span {
   box-shadow: 0 8px 30px #0008;
   opacity: 0;
   pointer-events: none;
-  transition: .25s;
+  transition: 0.25s;
   z-index: 20;
   max-width: 90vw;
 }
@@ -1292,7 +1307,7 @@ dialog .eyebrow {
 
 dialog h2 {
   font-size: 22px;
-  letter-spacing: -.8px;
+  letter-spacing: -0.8px;
   margin: 8px 0 12px;
 }
 
@@ -1341,35 +1356,6 @@ dialog .dialog-note {
   border-radius: 3px;
   color: #18200e;
   font: 9.5px var(--mono);
-  letter-spacing: .7px;
+  letter-spacing: 0.7px;
   cursor: pointer;
-}
-
-/* ========================================================================== */
-/* TOMBOL PENGATUR TINGGI KONSOL (▲ / ▼)                                      */
-/* ========================================================================== */
-.console-height-controls {
-  display: flex;
-  gap: 2px;
-  background: #1c2228;
-  border: 1px solid #3c454f;
-  border-radius: 3px;
-  padding: 2px;
-}
-
-.height-btn {
-  background: transparent;
-  border: none;
-  color: var(--lime);
-  font-size: 8.5px;
-  width: 18px;
-  height: 16px;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-}
-
-.height-btn:hover {
-  background: rgba(199, 250, 84, 0.15);
-  border-radius: 2px;
 }
