@@ -5,7 +5,7 @@
     android:orientation="vertical"
     android:background="#0d0f12">
 
-    <!-- PANEL ATAS: IN-APP BROWSER (GAYA CHROME) -->
+    <!-- PANEL ATAS: IN-APP BROWSER -->
     <LinearLayout
         android:id="@+id/browserPanel"
         android:layout_width="match_parent"
@@ -15,7 +15,7 @@
         android:background="#1f2124"
         android:visibility="visible">
 
-        <!-- Bilah Alamat & Tombol Navigasi Browser -->
+        <!-- Address Bar & Navigasi Browser -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="44dp"
@@ -28,6 +28,9 @@
                 android:id="@+id/btnBack"
                 android:layout_width="32dp"
                 android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
                 android:background="@android:color/transparent"
                 android:text="‹"
                 android:textColor="#e8eaed"
@@ -37,6 +40,9 @@
                 android:id="@+id/btnForward"
                 android:layout_width="32dp"
                 android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
                 android:background="@android:color/transparent"
                 android:text="›"
                 android:textColor="#e8eaed"
@@ -46,6 +52,9 @@
                 android:id="@+id/btnReload"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
                 android:background="@android:color/transparent"
                 android:text="↻"
                 android:textColor="#e8eaed"
@@ -55,6 +64,9 @@
                 android:id="@+id/btnHome"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
                 android:background="@android:color/transparent"
                 android:text="⌂"
                 android:textColor="#e8eaed"
@@ -80,6 +92,9 @@
                 android:id="@+id/btnToggleSize"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
                 android:background="@android:color/transparent"
                 android:text="⇅"
                 android:textColor="#c7fa54"
@@ -89,6 +104,9 @@
                 android:id="@+id/btnCloseBrowser"
                 android:layout_width="34dp"
                 android:layout_height="34dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:padding="0dp"
                 android:background="@android:color/transparent"
                 android:text="✕"
                 android:textColor="#9aa0a6"
@@ -104,7 +122,7 @@
             android:background="#202124" />
     </LinearLayout>
 
-    <!-- PANEL BAWAH: WADAH UNTUK WEBVIEW CAPACITOR (MIXER) -->
+    <!-- PANEL BAWAH: CONTAINER CAPACITOR (MIXER) -->
     <LinearLayout
         android:id="@+id/mainWebViewContainer"
         android:layout_width="match_parent"
