@@ -75,6 +75,11 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent serviceIntent = new Intent(this, MediaCaptureService.class);
+            startForegroundService(serviceIntent);
+        }
+
         browserPanel = findViewById(R.id.browserPanel);
         urlInput = findViewById(R.id.urlInput);
         browserWebView = findViewById(R.id.browserWebView);
