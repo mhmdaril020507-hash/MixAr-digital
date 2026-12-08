@@ -12,6 +12,8 @@ import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -98,7 +100,7 @@ public class MainActivity extends BridgeActivity {
         bSettings.setDomStorageEnabled(true);
         bSettings.setMediaPlaybackRequiresUserGesture(false);
         bSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+        bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
 
         browserWebView.addJavascriptInterface(this, "AndroidBridge");
 
@@ -216,33 +218,26 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-@JavascriptInterface
-public void startBrowserAudioCapture() {
-    runOnUiThread(() -> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            notifyCaptureStopped("Android 10 atau lebih baru diperlukan.");
-            return;
-        }
-        if (projectionManager == null) {
-            notifyCaptureStopped("Media Projection tidak tersedia.");
-            return;
-        }
-        
-        // Perbaikan: Kirim tambahan parameter tipe service untuk Android 14+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent serviceIntent = new Intent(this, MediaCaptureService.class);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // Android 14 (API 34) ke atas
-                startForegroundService(serviceIntent);
-            } else {
-                startForegroundService(serviceIntent);
+    // ---------------------------------------------------------
+    // AUDIO CAPTURE (MEDIA PROJECTION & AUDIO RECORD)
+    // ---------------------------------------------------------
+
+    @JavascriptInterface
+    public void startBrowserAudioCapture() {
+        runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                notifyCaptureStopped("Android 10 atau lebih baru diperlukan.");
+                return;
             }
-        }
-
-        Intent intent = projectionManager.createScreenCaptureIntent();
-        startActivityForResult(intent, REQUEST_MEDIA_PROJECTION);
-    });
-}
-
+            if (projectionManager == null) {
+                notifyCaptureStopped("Media Projection tidak tersedia.");
+                return;
+            }
+            // Langsung minta izin sistem tanpa menyalakan service di awal (wajib untuk Android 14-16)
+            Intent intent = projectionManager.createScreenCaptureIntent();
+            startActivityForResult(intent, REQUEST_MEDIA_PROJECTION);
+        });
+    }
 
     @JavascriptInterface
     public void stopBrowserAudioCapture() {
@@ -258,7 +253,19 @@ public void startBrowserAudioCapture() {
         if (requestCode != REQUEST_MEDIA_PROJECTION) return;
 
         if (resultCode == RESULT_OK && data != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startAudioCapture(resultCode, data);
+            // Nyalakan Foreground Service TEPAT SETELAH izin diberikan (Kompatibel Android 14/15/16)
+            Intent serviceIntent = new Intent(this, MediaCaptureService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+
+            // Beri jeda singkat agar service siap sebelum MediaProjection dibuat
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                startAudioCapture(resultCode, data);
+            }, 150);
+
         } else {
             stopAudioCaptureInternal();
             notifyCaptureStopped("Izin Audio Capture ditolak.");
