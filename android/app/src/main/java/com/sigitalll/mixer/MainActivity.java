@@ -47,6 +47,7 @@ public class MainActivity extends BridgeActivity {
     private MediaProjection mediaProjection;
     private AudioRecord audioRecord;
     private boolean isRecordingAudio = false;
+    private boolean isCapturePromptOpen = false;
     private Thread audioCaptureThread;
 
     private static final String HOME_HTML = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
@@ -119,6 +120,21 @@ public class MainActivity extends BridgeActivity {
                 } else {
                     urlInput.setText("");
                 }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                String hookPlayJs = "(function() {" +
+                    "if (window.__sigitalllPlayHooked) return;" +
+                    "window.__sigitalllPlayHooked = true;" +
+                    "document.addEventListener('play', function(e) {" +
+                    "  if (window.AndroidBridge && typeof window.AndroidBridge.startBrowserAudioCapture === 'function') {" +
+                    "    window.AndroidBridge.startBrowserAudioCapture();" +
+                    "  }" +
+                    "}, true);" +
+                    "})();";
+                view.evaluateJavascript(hookPlayJs, null);
             }
         });
         browserWebView.setWebChromeClient(new WebChromeClient());
@@ -225,6 +241,9 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public void startBrowserAudioCapture() {
         runOnUiThread(() -> {
+            if (isRecordingAudio || isCapturePromptOpen) {
+                return;
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 notifyCaptureStopped("Android 10 atau lebih baru diperlukan.");
                 return;
@@ -233,7 +252,7 @@ public class MainActivity extends BridgeActivity {
                 notifyCaptureStopped("Media Projection tidak tersedia.");
                 return;
             }
-            // Langsung minta izin sistem tanpa menyalakan service di awal (wajib untuk Android 14-16)
+            isCapturePromptOpen = true;
             Intent intent = projectionManager.createScreenCaptureIntent();
             startActivityForResult(intent, REQUEST_MEDIA_PROJECTION);
         });
@@ -242,6 +261,7 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public void stopBrowserAudioCapture() {
         runOnUiThread(() -> {
+            isCapturePromptOpen = false;
             stopAudioCaptureInternal();
             notifyCaptureStopped("Audio capture dihentikan.");
         });
@@ -251,9 +271,9 @@ public class MainActivity extends BridgeActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_MEDIA_PROJECTION) return;
+        isCapturePromptOpen = false;
 
         if (resultCode == RESULT_OK && data != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Nyalakan Foreground Service TEPAT SETELAH izin diberikan (Kompatibel Android 14/15/16)
             Intent serviceIntent = new Intent(this, MediaCaptureService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(serviceIntent);
@@ -261,7 +281,6 @@ public class MainActivity extends BridgeActivity {
                 startService(serviceIntent);
             }
 
-            // Beri jeda singkat agar service siap sebelum MediaProjection dibuat
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 startAudioCapture(resultCode, data);
             }, 150);
@@ -380,6 +399,7 @@ public class MainActivity extends BridgeActivity {
 
     private void stopAudioCaptureInternal() {
         isRecordingAudio = false;
+        isCapturePromptOpen = false;
         if (audioCaptureThread != null) {
             audioCaptureThread.interrupt();
             audioCaptureThread = null;
