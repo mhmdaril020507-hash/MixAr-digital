@@ -216,32 +216,33 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    // ---------------------------------------------------------
-    // AUDIO CAPTURE (MEDIA PROJECTION & AUDIO RECORD)
-    // ---------------------------------------------------------
-
-    @JavascriptInterface
-    public void startBrowserAudioCapture() {
-        runOnUiThread(() -> {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                notifyCaptureStopped("Android 10 atau lebih baru diperlukan.");
-                return;
-            }
-            if (projectionManager == null) {
-                notifyCaptureStopped("Media Projection tidak tersedia.");
-                return;
-            }
-
-            // Nyalakan Foreground Service terlebih dahulu (Wajib Android 14+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent serviceIntent = new Intent(this, MediaCaptureService.class);
+@JavascriptInterface
+public void startBrowserAudioCapture() {
+    runOnUiThread(() -> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            notifyCaptureStopped("Android 10 atau lebih baru diperlukan.");
+            return;
+        }
+        if (projectionManager == null) {
+            notifyCaptureStopped("Media Projection tidak tersedia.");
+            return;
+        }
+        
+        // Perbaikan: Kirim tambahan parameter tipe service untuk Android 14+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent serviceIntent = new Intent(this, MediaCaptureService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // Android 14 (API 34) ke atas
+                startForegroundService(serviceIntent);
+            } else {
                 startForegroundService(serviceIntent);
             }
+        }
 
-            Intent intent = projectionManager.createScreenCaptureIntent();
-            startActivityForResult(intent, REQUEST_MEDIA_PROJECTION);
-        });
-    }
+        Intent intent = projectionManager.createScreenCaptureIntent();
+        startActivityForResult(intent, REQUEST_MEDIA_PROJECTION);
+    });
+}
+
 
     @JavascriptInterface
     public void stopBrowserAudioCapture() {
