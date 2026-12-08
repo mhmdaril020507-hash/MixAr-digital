@@ -291,6 +291,7 @@
       await context.resume();
 
       updateEngine();
+      animateMeters();
 
       return;
     }
@@ -393,12 +394,8 @@
       updateEngine();
       animateMeters();
 
-      notify('Audio engine aktif. Hubungkan sumber audio.');
-
     } catch (error) {
       console.error(error);
-
-      notify('Audio engine gagal dijalankan.');
 
       if (context) {
         context.close().catch(() => {});
@@ -650,7 +647,12 @@
     channelCount = 2
   ) {
     if (!context || context.state === 'closed') {
+      startAudio().catch(() => {});
       return false;
+    }
+
+    if (context.state === 'suspended') {
+      context.resume().catch(() => {});
     }
 
     if (!browserInputGain) {
@@ -918,8 +920,6 @@
       note.textContent = 'Browser audio sedang dikirim ke Channel 3';
       note.style.color = '#c7fa54';
     }
-
-    notify('Browser audio diterima. Periksa meter Channel 3.');
   };
 
   window.onBrowserCaptureStopped = function(message) {
@@ -932,8 +932,6 @@
       note.textContent = message || 'Browser audio terputus';
       note.style.color = '#f87171';
     }
-
-    notify(message || 'Browser audio capture dihentikan.');
   };
 
   // --------------------------------------------------
@@ -993,7 +991,7 @@
   }
 
   // --------------------------------------------------
-  // START BUTTON
+  // START BUTTON & AUTO START
   // --------------------------------------------------
 
   const audioStartBtn = $('#audioStart');
@@ -1001,6 +999,21 @@
   if (audioStartBtn) {
     audioStartBtn.addEventListener('click', startAudio);
   }
+
+  function triggerAutoStartAudio() {
+    if (!context || context.state === 'suspended' || context.state === 'closed') {
+      startAudio().catch(() => {});
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', triggerAutoStartAudio, { once: true });
+  } else {
+    triggerAutoStartAudio();
+  }
+
+  document.addEventListener('pointerdown', triggerAutoStartAudio, { passive: true });
+  document.addEventListener('touchstart', triggerAutoStartAudio, { passive: true });
 
   // --------------------------------------------------
   // HELP
@@ -1408,6 +1421,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       updateEngine();
+      if (context && context.state === 'suspended') {
+        context.resume().catch(() => {});
+      }
     }
   });
 
