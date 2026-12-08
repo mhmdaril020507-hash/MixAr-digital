@@ -37,7 +37,7 @@
       <div class="master-card">
         <div class="master-card-copy"><span class="master-overline">MASTER OUTPUT</span><strong id="masterValue">0.0 <small>dB</small></strong><span class="master-caption">Stereo · Main mix</span></div>
         <div class="master-mini-meter" aria-label="Master output meter"><div class="mini-meter"><i id="masterMeterL"></i></div><div class="mini-meter"><i id="masterMeterR"></i></div></div>
-        <button class="master-power" id="audioStart" aria-label="Aktifkan audio mixer"><span class="power-glyph">⏻</span><span id="powerLabel">START AUDIO</span></button>
+        <button class="master-power" id="audioStart" aria-label="Aktifkan audio mixer" style="display: none;"><span class="power-glyph">⏻</span><span id="powerLabel">START AUDIO</span></button>
       </div>
     </section>
 
@@ -168,9 +168,9 @@
           <div class="source-control media-source">
             <label class="input-label">IN-APP BROWSER AUDIO</label>
             <p style="font-size: 8px; color: #9aa2aa; margin: 4px 0 8px; line-height: 1.3;">
-              Putar YouTube di browser atas; gunakan volume YouTube &amp; fader Channel 3 untuk mengatur level suara dan meter.
+              Putar dulu video di browser atas; gunakan volume YouTube &amp; fader Channel 3 untuk mengatur level suara dan meter.
             </p>
-            <small class="capture-note" id="youtubeNote">Menunggu audio browser...</small>
+            <small class="capture-note" id="youtubeNote">Putar video di browser untuk masuk ke Channel 3.</small>
           </div>
           <div class="media-spacer"></div>
           <div class="fader-with-meter">
@@ -269,9 +269,9 @@
       <div class="eyebrow">QUICK START</div>
       <h2>Siap untuk live?</h2>
       <ol>
-        <li>Tekan <b>Start Audio</b> dan izinkan akses microphone.</li>
+        <li>Mixer aktif otomatis saat aplikasi dibuka.</li>
         <li>Hubungkan mic di channel 1 &amp; 2. Efek suara tersedia di knob masing-masing.</li>
-        <li>Buka menu <b>Browser</b> di atas untuk mencari dan memutar YouTube/web.</li>
+        <li>Buka menu <b>Browser</b> di atas lalu putar video agar masuk ke Channel 3.</li>
         <li>Channel 4: pilih file audio lokal untuk diputar melalui mixer.</li>
         <li>Atur fader, pan, mute, dan solo sesuai kebutuhan live streaming Anda.</li>
       </ol>
@@ -283,4 +283,3 @@
   <script src="app.js"></script>
 </body>
 </html>
-  
