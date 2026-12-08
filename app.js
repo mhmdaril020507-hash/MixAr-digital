@@ -1,4 +1,3 @@
-
 (() => {
   'use strict';
 
@@ -30,6 +29,7 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
+  let autoCaptureTriggered = false;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -348,9 +348,10 @@
       if (browserChannel) {
         browserInputGain = context.createGain();
 
-        browserInputGain.gain.value = 0.8;
+        // Dikunci ke 1.0 agar volume YouTube & fader Channel 3 mengatur level langsung
+        browserInputGain.gain.value = 1.0;
 
-        // Browser PCM -> Pre-Gain -> Channel 3
+        // Browser PCM -> Channel 3
         browserInputGain.connect(browserChannel.input);
       }
 
@@ -383,14 +384,6 @@
       // EFFECT INITIALIZATION
       for (const input of $$('[data-fx]')) {
         applyEffect(input);
-      }
-
-      // PRE-GAIN INITIALIZATION
-      const preGain = $('#browserPreGain');
-
-      if (preGain && browserInputGain) {
-        browserInputGain.gain.value =
-          Number(preGain.value) / 100;
       }
 
       masterOutputGain();
@@ -465,10 +458,6 @@
     }
 
     setFader(number, value);
-
-    // Penting:
-    // Fader Channel 3 hanya mengatur mixer.
-    // Tidak mengubah volume browser Android.
   }
 
   // --------------------------------------------------
@@ -653,15 +642,6 @@
 
   // --------------------------------------------------
   // ANDROID PCM RECEIVER
-  //
-  // Format:
-  // PCM signed 16-bit little-endian
-  // Base64
-  // Sample rate: contoh 44100 atau 48000
-  // Channels: 1 atau 2
-  //
-  // Android harus memanggil:
-  // window.pushBrowserPcm(base64, 48000, 2)
   // --------------------------------------------------
 
   window.pushBrowserPcm = function(
@@ -709,6 +689,14 @@
         return false;
       }
 
+      if (!browserPcmActive) {
+        const note = $('#youtubeNote');
+        if (note) {
+          note.textContent = 'Audio browser aktif di Channel 3';
+          note.style.color = '#c7fa54';
+        }
+      }
+
       const audioBuffer = context.createBuffer(
         channelsCount,
         frameCount,
@@ -746,7 +734,6 @@
 
       const now = context.currentTime;
 
-      // Buffer kecil untuk mengurangi putus-putus
       if (
         !browserPcmActive ||
         browserPcmNextTime < now
@@ -855,7 +842,6 @@
         return;
       }
 
-      // Semua channel termasuk Channel 3
       for (let n = 1; n <= 4; n++) {
         const graph = channels.get(n);
 
@@ -865,7 +851,6 @@
         }
       }
 
-      // MASTER METER
       const left = meterValue(masterL);
       const right = meterValue(masterR);
 
@@ -923,54 +908,9 @@
   }
 
   // --------------------------------------------------
-  // BROWSER CAPTURE START
+  // BROWSER CAPTURE CALLBACKS
   // --------------------------------------------------
 
-  const captureTabBtn = $('#captureTab');
-
-  if (captureTabBtn) {
-    captureTabBtn.addEventListener('click', async () => {
-      if (!context) {
-        await startAudio();
-      }
-
-      if (!context) return;
-
-      if (!window.AndroidBridge ||
-          typeof window.AndroidBridge.startBrowserAudioCapture !== 'function') {
-
-        notify(
-          'Android Audio Capture belum tersedia. Periksa MainActivity.java.'
-        );
-
-        return;
-      }
-
-      try {
-        captureTabBtn.disabled = true;
-
-        const note = $('#youtubeNote');
-
-        if (note) {
-          note.textContent = 'Meminta izin Audio Capture Android…';
-          note.style.color = '#facc15';
-        }
-
-        window.AndroidBridge.startBrowserAudioCapture();
-
-        notify('Permintaan Audio Capture dikirim ke Android.');
-
-      } catch (error) {
-        console.error(error);
-
-        captureTabBtn.disabled = false;
-
-        notify('Gagal meminta Audio Capture Android.');
-      }
-    });
-  }
-
-  // Dipanggil oleh Android setelah proses capture berhasil dimulai.
   window.onBrowserCaptureStarted = function() {
     const note = $('#youtubeNote');
 
@@ -979,17 +919,12 @@
       note.style.color = '#c7fa54';
     }
 
-    if (captureTabBtn) {
-      captureTabBtn.disabled = false;
-      captureTabBtn.classList.add('connected');
-    }
-
     notify('Browser audio diterima. Periksa meter Channel 3.');
   };
 
-  // Dipanggil Android jika capture gagal atau dihentikan.
   window.onBrowserCaptureStopped = function(message) {
     window.stopBrowserPcm();
+    autoCaptureTriggered = false;
 
     const note = $('#youtubeNote');
 
@@ -998,43 +933,11 @@
       note.style.color = '#f87171';
     }
 
-    if (captureTabBtn) {
-      captureTabBtn.disabled = false;
-      captureTabBtn.classList.remove('connected');
-    }
-
     notify(message || 'Browser audio capture dihentikan.');
   };
 
   // --------------------------------------------------
-  // STOP BROWSER CAPTURE
-  // --------------------------------------------------
-
-  const stopCaptureBtn = $('#stopBrowserCapture');
-
-  if (stopCaptureBtn) {
-    stopCaptureBtn.addEventListener('click', () => {
-      try {
-        if (
-          window.AndroidBridge &&
-          typeof window.AndroidBridge.stopBrowserAudioCapture === 'function'
-        ) {
-          window.AndroidBridge.stopBrowserAudioCapture();
-        }
-
-        window.stopBrowserPcm();
-
-        notify('Browser capture dihentikan.');
-
-      } catch (error) {
-        console.error(error);
-        notify('Gagal menghentikan browser capture.');
-      }
-    });
-  }
-
-  // --------------------------------------------------
-  // CHANNEL 3 FADER
+  // CHANNEL 3 FADER & MUTE
   // --------------------------------------------------
 
   const faderCh3 = $('#faderCh3');
@@ -1044,36 +947,6 @@
       applyLevel(3, event.target.value);
     });
   }
-
-  // --------------------------------------------------
-  // BROWSER PRE-GAIN
-  // --------------------------------------------------
-
-  const browserPreGain = $('#browserPreGain');
-  const preGainVal = $('#preGainVal');
-
-  if (browserPreGain) {
-    browserPreGain.addEventListener('input', event => {
-      const value = Number(event.target.value);
-
-      if (preGainVal) {
-        preGainVal.textContent = `${value}%`;
-      }
-
-      // Pre-gain bekerja di mixer, bukan volume browser.
-      if (browserInputGain && context) {
-        browserInputGain.gain.setTargetAtTime(
-          value / 100,
-          context.currentTime,
-          0.02
-        );
-      }
-    });
-  }
-
-  // --------------------------------------------------
-  // CHANNEL 3 MUTE
-  // --------------------------------------------------
 
   const muteCh3 = $('#muteCh3');
 
@@ -1088,17 +961,7 @@
     });
   }
 
-  // --------------------------------------------------
-  // LEGACY METER CALLBACK
-  //
-  // Tidak menggunakan angka simulasi lama.
-  // Meter Channel 3 sekarang membaca analyser asli.
-  // --------------------------------------------------
-
-  window.updateBrowserMeter = function() {
-    // Sengaja dikosongkan agar angka simulasi
-    // dari MainActivity lama tidak menimpa VU meter.
-  };
+  window.updateBrowserMeter = function() {};
 
   // --------------------------------------------------
   // AUDIO PLAYER
@@ -1208,21 +1071,12 @@
         }
       }
 
-      // Reset browser pre-gain
-      if (browserPreGain) {
-        browserPreGain.value = 80;
-
-        if (preGainVal) {
-          preGainVal.textContent = '80%';
-        }
-
-        if (browserInputGain && context) {
-          browserInputGain.gain.setTargetAtTime(
-            0.8,
-            context.currentTime,
-            0.02
-          );
-        }
+      if (browserInputGain && context) {
+        browserInputGain.gain.setTargetAtTime(
+          1.0,
+          context.currentTime,
+          0.02
+        );
       }
 
       refreshChannelGains();
@@ -1309,12 +1163,24 @@
   const openBrowserModal = $('#openBrowserModal');
 
   if (openBrowserModal) {
-    openBrowserModal.addEventListener('click', () => {
+    openBrowserModal.addEventListener('click', async () => {
+      if (!context) {
+        await startAudio();
+      }
+
       if (
         window.AndroidBridge &&
         typeof window.AndroidBridge.openBrowser === 'function'
       ) {
         window.AndroidBridge.openBrowser('https://m.youtube.com');
+
+        if (
+          !autoCaptureTriggered &&
+          typeof window.AndroidBridge.startBrowserAudioCapture === 'function'
+        ) {
+          autoCaptureTriggered = true;
+          window.AndroidBridge.startBrowserAudioCapture();
+        }
       } else {
         notify('Fitur In-App Browser tersedia pada aplikasi Android.');
       }
