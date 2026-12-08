@@ -24,7 +24,7 @@
   let playerUrl = null;
   let toastTimer = 0;
 
-  // Browser audio input khusus Channel 3 (terpisah dari Channel 1-2 mic)
+  // Browser audio input khusus Channel 3
   let browserInputGain = null;
   let browserSourceLevel = 1.0;
   let browserPcmNextTime = 0;
@@ -49,8 +49,22 @@
   }
 
   // --------------------------------------------------
-  // GAIN DAN DECIBEL
+  // GAIN DAN DECIBEL (LEBIH TERASA DI AREA TENGAH)
   // --------------------------------------------------
+
+  function dbFor(value) {
+    const n = Number(value);
+
+    if (n <= 0) return '-∞';
+
+    if (n <= 78) {
+      const norm = n / 78;
+      const curved = norm ** 0.72;
+      return (-36 + curved * 36).toFixed(1);
+    }
+
+    return `+${(((n - 78) / 22) * 6).toFixed(1)}`;
+  }
 
   function gainFor(value) {
     const n = Number(value);
@@ -58,20 +72,10 @@
     if (n <= 0) return 0;
 
     const db = n <= 78
-      ? -60 + (n / 78) * 60
+      ? -36 + ((n / 78) ** 0.72) * 36
       : ((n - 78) / 22) * 6;
 
     return 10 ** (db / 20);
-  }
-
-  function dbFor(value) {
-    const n = Number(value);
-
-    if (!n) return '-∞';
-
-    return n <= 78
-      ? (-60 + (n / 78) * 60).toFixed(1)
-      : `+${(((n - 78) / 22) * 6).toFixed(1)}`;
   }
 
   function setFader(number, value) {
@@ -112,22 +116,26 @@
     if (!context || !masterGain) return;
 
     const strip = $('.channel-strip[data-channel="5"]');
+    const graph5 = channels.get(5);
 
-    if (!strip) return;
-
-    const muted = $('.mute-toggle', strip)?.classList.contains('active');
-    const dimmed = $('.solo-toggle', strip)?.classList.contains('active');
+    const muted = strip
+      ? $('.mute-toggle', strip)?.classList.contains('active')
+      : Boolean(graph5?.mute);
+    const dimmed = strip
+      ? $('.solo-toggle', strip)?.classList.contains('active')
+      : Boolean(graph5?.solo);
     const fader = $('.channel-fader[data-channel="5"]');
-    const level = Number(fader?.value ?? defaults[5].level);
+    const level = Number(fader?.value ?? graph5?.level ?? defaults[5].level);
 
     const gain = muted
       ? 0
       : gainFor(level) * (dimmed ? 0.25 : 1);
 
+    masterGain.gain.cancelScheduledValues(context.currentTime);
     masterGain.gain.setTargetAtTime(
       gain,
       context.currentTime,
-      0.02
+      0.008
     );
   }
 
@@ -303,6 +311,7 @@
         await context.resume().catch(() => {});
       }
       reconnectChannelGraph();
+      refreshChannelGains();
       masterOutputGain();
       updateEngine();
       animateMeters();
@@ -320,7 +329,7 @@
 
     try {
       context = new AudioContextClass({
-        latencyHint: 'interactive'
+        latencyHint: 'playback'
       });
 
       masterGain = context.createGain();
@@ -351,7 +360,12 @@
 
       for (let n = 1; n <= 4; n++) {
         const graph = channels.get(n);
+        const faderInput = $(`.channel-fader[data-channel="${n}"]`);
         const panInput = $(`[data-pan="${n}"]`);
+
+        if (graph && faderInput) {
+          graph.level = Number(faderInput.value);
+        }
 
         if (graph && panInput) {
           graph.panner.pan.value = Number(panInput.value) / 100;
@@ -367,6 +381,7 @@
       }
 
       reconnectChannelGraph();
+      refreshChannelGains();
       masterOutputGain();
 
       if (context.state === 'suspended') {
@@ -396,6 +411,7 @@
       await context.resume().catch(() => {});
     }
     reconnectChannelGraph();
+    refreshChannelGains();
     masterOutputGain();
     updateEngine();
     animateMeters();
@@ -441,10 +457,11 @@
   // --------------------------------------------------
 
   function applyLevel(number, value) {
+    const numVal = Number(value);
     const graph = channels.get(number);
 
     if (graph) {
-      graph.level = Number(value);
+      graph.level = numVal;
     }
 
     if (number === 5) {
@@ -453,7 +470,7 @@
       refreshChannelGains();
     }
 
-    setFader(number, value);
+    setFader(number, numVal);
   }
 
   // --------------------------------------------------
@@ -474,7 +491,8 @@
       const suppressed = soloActive && !graph.solo;
       const gain = graph.mute || suppressed ? 0 : gainFor(graph.level);
 
-      graph.sum.gain.setTargetAtTime(gain, context.currentTime, 0.02);
+      graph.sum.gain.cancelScheduledValues(context.currentTime);
+      graph.sum.gain.setTargetAtTime(gain, context.currentTime, 0.008);
       strip.classList.toggle('solo-suppressed', suppressed);
     }
   }
@@ -515,7 +533,7 @@
       node.gain.setTargetAtTime(
         (amount / 100) * maximum[effect],
         context.currentTime,
-        0.025
+        0.02
       );
     }
   }
@@ -618,10 +636,11 @@
     browserSourceLevel = Number.isFinite(level) ? level : 1.0;
 
     if (browserInputGain && context) {
+      browserInputGain.gain.cancelScheduledValues(context.currentTime);
       browserInputGain.gain.setTargetAtTime(
         browserSourceLevel,
         context.currentTime,
-        0.02
+        0.008
       );
     }
   };
@@ -665,17 +684,17 @@
       }
 
       const note = $('#youtubeNote');
-      if (note) {
+      if (note && note.textContent !== 'Audio browser aktif di Channel 3') {
         note.textContent = 'Audio browser aktif di Channel 3';
         note.style.color = '#c7fa54';
       }
 
       const audioBuffer = context.createBuffer(channelsCount, frameCount, rate);
-      const view = new DataView(new ArrayBuffer(binary.length));
-
+      const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) {
-        view.setUint8(i, binary.charCodeAt(i));
+        bytes[i] = binary.charCodeAt(i);
       }
+      const view = new DataView(bytes.buffer);
 
       for (let channel = 0; channel < channelsCount; channel++) {
         const output = audioBuffer.getChannelData(channel);
@@ -692,9 +711,8 @@
       source.connect(browserInputGain);
 
       const now = context.currentTime;
-      // Toleransi jitter agar suara/meter Channel 3 tidak turun saat jeda kecil paket
-      if (!browserPcmActive || browserPcmNextTime < now - 0.02 || browserPcmNextTime > now + 0.35) {
-        browserPcmNextTime = now + 0.05;
+      if (!browserPcmActive || browserPcmNextTime < now + 0.005 || browserPcmNextTime > now + 0.6) {
+        browserPcmNextTime = now + 0.12;
       }
 
       source.start(browserPcmNextTime);
@@ -705,7 +723,7 @@
       source.onended = () => {
         source.disconnect();
         browserPcmSources = browserPcmSources.filter(item => item !== source);
-        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime - 0.02) {
+        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime - 0.01) {
           browserPcmActive = false;
         }
       };
@@ -919,6 +937,9 @@
 
   $$('.channel-fader').forEach(input => {
     input.addEventListener('input', () => {
+      applyLevel(Number(input.dataset.channel), input.value);
+    });
+    input.addEventListener('change', () => {
       applyLevel(Number(input.dataset.channel), input.value);
     });
   });
