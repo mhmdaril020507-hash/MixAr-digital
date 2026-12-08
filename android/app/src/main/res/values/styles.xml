@@ -1,9 +1,17 @@
 <resources>
     <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="colorPrimary">#0d0f12</item>
         <item name="colorPrimaryDark">#0d0f12</item>
         <item name="colorAccent">#c7fa54</item>
+        <item name="android:windowBackground">#0d0f12</item>
+        <item name="android:statusBarColor">#0d0f12</item>
+        <item name="android:navigationBarColor">#0d0f12</item>
+    </style>
+
+    <style name="AppTheme.NoActionBar" parent="AppTheme">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
     </style>
 </resources>
