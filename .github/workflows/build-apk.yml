@@ -34,6 +34,23 @@ jobs:
       - name: Setup Custom Split-Screen Browser & MainActivity
         run: |
           mkdir -p android/app/src/main/res/layout
+          mkdir -p android/app/src/main/res/drawable
+          cat << 'EOF' > android/app/src/main/res/drawable/bg_white_split_bar.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:background="#1f2329" />
+              <item
+                  android:width="48dp"
+                  android:height="3.5dp"
+                  android:gravity="center">
+                  <shape android:shape="rectangle">
+                      <solid android:color="#ffffff" />
+                      <corners android:radius="999dp" />
+                  </shape>
+              </item>
+          </layer-list>
+          EOF
+
           cat << 'EOF' > android/app/src/main/res/layout/activity_main.xml
           <?xml version="1.0" encoding="utf-8"?>
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -141,6 +158,16 @@ jobs:
                       android:background="#202124" />
               </LinearLayout>
 
+              <!-- GARIS SERET PUTIH DI ANTARA BROWSER DAN MIXER -->
+              <View
+                  android:id="@+id/splitDivider"
+                  android:layout_width="match_parent"
+                  android:layout_height="14dp"
+                  android:background="@drawable/bg_white_split_bar"
+                  android:clickable="true"
+                  android:focusable="true"
+                  android:contentDescription="Geser untuk mengatur tinggi browser dan mixer" />
+
               <!-- PANEL BAWAH: CONTAINER CAPACITOR (MIXER) -->
               <LinearLayout
                   android:id="@+id/mainWebViewContainer"
@@ -163,6 +190,7 @@ jobs:
           import android.util.Log;
           import android.view.Gravity;
           import android.view.KeyEvent;
+          import android.view.MotionEvent;
           import android.view.View;
           import android.view.ViewGroup;
           import android.view.inputmethod.EditorInfo;
@@ -184,14 +212,20 @@ jobs:
           public class MainActivity extends BridgeActivity {
 
               private static final String TAG = "MixerAudio";
+              private static final float DEFAULT_BROWSER_WEIGHT = 0.48f;
 
               private WebView browserWebView;
               private LinearLayout browserPanel;
+              private View splitDivider;
+              private View mainWebViewContainer;
               private EditText urlInput;
               private SeekBar browserVolumeBar;
               private TextView browserVolumeLabel;
               private boolean isExpanded = false;
               private float currentBrowserVolume = 1.0f;
+              private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
+              private float lastSplitRawY = 0f;
+              private long lastDividerTapTime = 0L;
 
               private static final String HOME_HTML = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
                   "<style>body{margin:0;background:#26282b;color:#e8eaed;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:16px;box-sizing:border-box}" +
@@ -211,7 +245,7 @@ jobs:
                   "<a class='card' href='https://id.m.wikipedia.org'><b>W</b><span>Wikipedia</span></a>" +
                   "</div></body></html>";
 
-              @SuppressLint("SetJavaScriptEnabled")
+              @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar);
@@ -219,19 +253,21 @@ jobs:
                   setContentView(R.layout.activity_main);
 
                   browserPanel = findViewById(R.id.browserPanel);
+                  splitDivider = findViewById(R.id.splitDivider);
+                  mainWebViewContainer = findViewById(R.id.mainWebViewContainer);
                   urlInput = findViewById(R.id.urlInput);
                   browserWebView = findViewById(R.id.browserWebView);
 
                   setupBrowserVolumeBar();
+                  setupSplitDivider();
 
                   WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
                   if (capWebView != null) {
                       if (capWebView.getParent() instanceof ViewGroup) {
                           ((ViewGroup) capWebView.getParent()).removeView(capWebView);
                       }
-                      LinearLayout mainContainer = findViewById(R.id.mainWebViewContainer);
-                      if (mainContainer != null) {
-                          mainContainer.addView(capWebView, new LinearLayout.LayoutParams(
+                      if (mainWebViewContainer instanceof LinearLayout) {
+                          ((LinearLayout) mainWebViewContainer).addView(capWebView, new LinearLayout.LayoutParams(
                               ViewGroup.LayoutParams.MATCH_PARENT,
                               ViewGroup.LayoutParams.MATCH_PARENT
                           ));
@@ -290,23 +326,12 @@ jobs:
                   if (btnToggleSize != null) {
                       btnToggleSize.setOnClickListener(v -> {
                           isExpanded = !isExpanded;
-                          LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
-                          View containerView = findViewById(R.id.mainWebViewContainer);
-                          LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) containerView.getLayoutParams();
-                          if (isExpanded) {
-                              bParams.weight = 0.72f;
-                              mParams.weight = 0.28f;
-                          } else {
-                              bParams.weight = 0.48f;
-                              mParams.weight = 0.52f;
-                          }
-                          browserPanel.setLayoutParams(bParams);
-                          containerView.setLayoutParams(mParams);
+                          applySplitWeights(isExpanded ? 0.72f : DEFAULT_BROWSER_WEIGHT);
                       });
                   }
 
                   if (btnCloseBrowser != null) {
-                      btnCloseBrowser.setOnClickListener(v -> browserPanel.setVisibility(View.GONE));
+                      btnCloseBrowser.setOnClickListener(v -> setBrowserPanelVisible(false));
                   }
 
                   if (urlInput != null) {
@@ -317,6 +342,77 @@ jobs:
                           }
                           return false;
                       });
+                  }
+              }
+
+              private void applySplitWeights(float targetBrowserWeight) {
+                  if (browserPanel == null || mainWebViewContainer == null) return;
+                  if (browserPanel.getVisibility() != View.VISIBLE) return;
+
+                  float clamped = Math.max(0.15f, Math.min(0.80f, targetBrowserWeight));
+                  currentBrowserWeight = clamped;
+
+                  LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
+                  bParams.height = 0;
+                  bParams.weight = clamped;
+                  browserPanel.setLayoutParams(bParams);
+
+                  LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
+                  mParams.height = 0;
+                  mParams.weight = 1f - clamped;
+                  mainWebViewContainer.setLayoutParams(mParams);
+              }
+
+              @SuppressLint("ClickableViewAccessibility")
+              private void setupSplitDivider() {
+                  if (splitDivider == null || browserPanel == null || mainWebViewContainer == null) return;
+
+                  splitDivider.setOnTouchListener((v, event) -> {
+                      if (browserPanel.getVisibility() != View.VISIBLE) return false;
+                      View parent = (View) v.getParent();
+                      int parentHeight = parent != null ? parent.getHeight() : 0;
+                      if (parentHeight <= 0) return false;
+
+                      int action = event.getActionMasked();
+                      if (action == MotionEvent.ACTION_DOWN) {
+                          long now = System.currentTimeMillis();
+                          if (now - lastDividerTapTime < 300L) {
+                              isExpanded = false;
+                              applySplitWeights(DEFAULT_BROWSER_WEIGHT);
+                              lastDividerTapTime = 0L;
+                              return true;
+                          }
+                          lastDividerTapTime = now;
+                          lastSplitRawY = event.getRawY();
+                          v.setPressed(true);
+                          return true;
+                      } else if (action == MotionEvent.ACTION_MOVE) {
+                          float dy = event.getRawY() - lastSplitRawY;
+                          lastSplitRawY = event.getRawY();
+                          float deltaWeight = dy / (float) parentHeight;
+                          applySplitWeights(currentBrowserWeight + deltaWeight);
+                          return true;
+                      } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                          v.setPressed(false);
+                          return true;
+                      }
+                      return false;
+                  });
+              }
+
+              private void setBrowserPanelVisible(boolean visible) {
+                  if (browserPanel == null || mainWebViewContainer == null) return;
+                  if (visible) {
+                      browserPanel.setVisibility(View.VISIBLE);
+                      if (splitDivider != null) splitDivider.setVisibility(View.VISIBLE);
+                      applySplitWeights(currentBrowserWeight);
+                  } else {
+                      browserPanel.setVisibility(View.GONE);
+                      if (splitDivider != null) splitDivider.setVisibility(View.GONE);
+                      LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
+                      mParams.height = 0;
+                      mParams.weight = 1f;
+                      mainWebViewContainer.setLayoutParams(mParams);
                   }
               }
 
@@ -498,7 +594,7 @@ jobs:
               @JavascriptInterface
               public void openBrowser(String url) {
                   runOnUiThread(() -> {
-                      browserPanel.setVisibility(View.VISIBLE);
+                      setBrowserPanelVisible(true);
                       if (url != null && !url.isEmpty()) {
                           navigateUrl(url);
                       }
@@ -507,7 +603,7 @@ jobs:
 
               @JavascriptInterface
               public void closeBrowser() {
-                  runOnUiThread(() -> browserPanel.setVisibility(View.GONE));
+                  runOnUiThread(() -> setBrowserPanelVisible(false));
               }
 
               @JavascriptInterface
