@@ -41,6 +41,7 @@
   let browserPcmActive = false;
   let browserPcmSources = [];
   let browserPcmJitterTarget = 0.18;
+  let syncingBrowserVolumeFromMixer = false;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -582,6 +583,18 @@
     }
 
     setFader(number, numVal);
+
+    if (
+      number === 3 &&
+      !syncingBrowserVolumeFromMixer &&
+      window.AndroidBridge &&
+      typeof window.AndroidBridge.setBrowserVolume === 'function'
+    ) {
+      const norm01 = Math.max(0, Math.min(1, numVal / 100));
+      try {
+        window.AndroidBridge.setBrowserVolume(norm01);
+      } catch (_) {}
+    }
   }
 
   // --------------------------------------------------
@@ -733,15 +746,33 @@
 
   window.setBrowserSourceLevel = function(value01) {
     const level = Math.max(0, Math.min(1, Number(value01)));
-    browserSourceLevel = Number.isFinite(level) ? level : 1.0;
+    const safeLevel = Number.isFinite(level) ? level : 1.0;
+    browserSourceLevel = safeLevel;
 
     if (browserInputGain && context) {
       browserInputGain.gain.cancelScheduledValues(context.currentTime);
       browserInputGain.gain.setTargetAtTime(
-        browserSourceLevel,
+        safeLevel,
         context.currentTime,
-        0.008
+        0.002
       );
+    }
+
+    const ch3Fader = $('.channel-fader[data-channel="3"]');
+    if (ch3Fader) {
+      const targetVal = Math.round(safeLevel * 100);
+      if (Number(ch3Fader.value) !== targetVal) {
+        syncingBrowserVolumeFromMixer = true;
+        ch3Fader.value = String(targetVal);
+        const ch3Graph = channels.get(3);
+        if (ch3Graph) {
+          ch3Graph.level = targetVal;
+        }
+        setFader(3, targetVal);
+        setTimeout(() => {
+          syncingBrowserVolumeFromMixer = false;
+        }, 0);
+      }
     }
   };
 
