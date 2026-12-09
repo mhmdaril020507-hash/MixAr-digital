@@ -554,6 +554,9 @@ public class MainActivity extends BridgeActivity {
             "if (!AudioCtx) return;" +
             "if (!window.__sigitalllCtx) window.__sigitalllCtx = new AudioCtx();" +
             "var ctx = window.__sigitalllCtx;" +
+            "function ensureRunning() {" +
+            "  if (ctx && ctx.state === 'suspended') { ctx.resume().catch(function(){}); }" +
+            "}" +
             "if (!window.__sigitalllSilentSink) {" +
             "  var g = ctx.createGain();" +
             "  g.gain.value = 0;" +
@@ -566,35 +569,34 @@ public class MainActivity extends BridgeActivity {
             "  if (!el) return;" +
             "  el.muted = false;" +
             "  el.volume = 1.0;" +
-            "  var srcKey = el.currentSrc || el.src || 'default';" +
-            "  var existing = hookedMap.get(el);" +
-            "  if (existing && existing.srcKey === srcKey) return;" +
+            "  ensureRunning();" +
+            "  if (hookedMap.has(el)) return;" +
             "  try {" +
-            "    if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
-            "    var src = existing ? existing.src : ctx.createMediaElementSource(el);" +
-            "    if (!existing) {" +
-            "      var proc = ctx.createScriptProcessor(8192, 2, 1);" +
-            "      src.connect(proc);" +
-            "      proc.connect(window.__sigitalllSilentSink);" +
-            "      proc.onaudioprocess = function(ev) {" +
-            "        if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserMonoJson !== 'function') return;" +
-            "        var l = ev.inputBuffer.getChannelData(0);" +
-            "        var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
-            "        var len = l.length;" +
-            "        var mono = new Array(len);" +
-            "        var hasSignal = false;" +
-            "        for (var i = 0; i < len; i++) {" +
-            "          var sm = (l[i] + r[i]) * 0.5;" +
-            "          if (!hasSignal && (sm > 0.0001 || sm < -0.0001)) hasSignal = true;" +
-            "          sm = sm > 1 ? 1 : (sm < -1 ? -1 : sm);" +
-            "          mono[i] = Math.round(sm < 0 ? sm * 32768 : sm * 32767);" +
-            "        }" +
-            "        if (!hasSignal) return;" +
-            "        window.AndroidBridge.forwardBrowserMonoJson(JSON.stringify(mono), Math.round(ctx.sampleRate));" +
-            "      };" +
-            "    }" +
-            "    hookedMap.set(el, { src: src, srcKey: srcKey });" +
-            "  } catch (e) {}" +
+            "    var src = ctx.createMediaElementSource(el);" +
+            "    var proc = ctx.createScriptProcessor(4096, 2, 1);" +
+            "    src.connect(proc);" +
+            "    proc.connect(window.__sigitalllSilentSink);" +
+            "    proc.onaudioprocess = function(ev) {" +
+            "      if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserMonoJson !== 'function') return;" +
+            "      ensureRunning();" +
+            "      var l = ev.inputBuffer.getChannelData(0);" +
+            "      var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
+            "      var len = l.length;" +
+            "      var mono = new Array(len);" +
+            "      var hasSignal = false;" +
+            "      for (var i = 0; i < len; i++) {" +
+            "        var sm = (l[i] + r[i]) * 0.5;" +
+            "        if (!hasSignal && (sm > 0.00002 || sm < -0.00002)) hasSignal = true;" +
+            "        sm = sm > 1 ? 1 : (sm < -1 ? -1 : sm);" +
+            "        mono[i] = Math.round(sm < 0 ? sm * 32768 : sm * 32767);" +
+            "      }" +
+            "      if (!hasSignal) return;" +
+            "      window.AndroidBridge.forwardBrowserMonoJson(JSON.stringify(mono), Math.round(ctx.sampleRate));" +
+            "    };" +
+            "    hookedMap.set(el, { src: src, proc: proc });" +
+            "  } catch (e) {" +
+            "    console.warn('attachMedia error:', e);" +
+            "  }" +
             "}" +
             "function scanAllMedia() {" +
             "  var els = document.querySelectorAll('video, audio');" +
@@ -605,6 +607,8 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "if (!window.__sigitalllListenersBound) {" +
             "  window.__sigitalllListenersBound = true;" +
+            "  document.addEventListener('pointerdown', ensureRunning, true);" +
+            "  document.addEventListener('touchstart', ensureRunning, true);" +
             "  document.addEventListener('play', function(e) {" +
             "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
             "      attachMedia(e.target);" +
@@ -615,7 +619,7 @@ public class MainActivity extends BridgeActivity {
             "      attachMedia(e.target);" +
             "    }" +
             "  }, true);" +
-            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 2500);" +
+            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 1500);" +
             "}" +
             "scanAllMedia();" +
             "})();";
@@ -678,12 +682,12 @@ public class MainActivity extends BridgeActivity {
 
     @JavascriptInterface
     public void forwardBrowserMonoJson(String jsonSamples, int sampleRate) {
-        if (jsonSamples == null || jsonSamples.isEmpty()) return;
+        if (jsonSamples == null || jsonSamples.length() < 2) return;
         runOnUiThread(() -> {
             WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
             if (mixerWebView == null) return;
             mixerWebView.evaluateJavascript(
-                "if(typeof window.pushBrowserPcm === 'function') { window.pushBrowserPcm(" + jsonSamples + ", " + sampleRate + ", 1); }",
+                "(function() { if (typeof window.pushBrowserPcm === 'function') { window.pushBrowserPcm(" + jsonSamples + ", " + sampleRate + ", 1); } })();",
                 null
             );
         });
