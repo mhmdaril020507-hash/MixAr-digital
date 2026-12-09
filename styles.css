@@ -309,7 +309,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* CONSOLE & GARIS SERET PUTIH DI ATAS MIXER                                  */
+/* CONSOLE                                                                    */
 /* ========================================================================== */
 .console {
   border: 1px solid var(--line);
@@ -322,34 +322,6 @@ h1 span {
   flex: 1;
   min-height: 0;
   margin-bottom: 8px;
-}
-
-.console-drag-handle {
-  height: 16px;
-  width: 100%;
-  background: var(--panel-dark);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  display: grid;
-  place-items: center;
-  cursor: ns-resize;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  flex-shrink: 0;
-}
-
-.console-drag-handle span {
-  width: 44px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.78);
-  transition: width 0.15s ease, background 0.15s ease;
-}
-
-.console-drag-handle:hover span,
-.console-drag-handle.dragging span {
-  width: 64px;
-  background: #ffffff;
 }
 
 .console-topline {
@@ -434,7 +406,7 @@ h1 span {
   flex: 1;
   min-height: 0;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -982,12 +954,10 @@ h1 span {
   max-height: 3px;
 }
 
-.pan-box {
-  margin-top: auto;
-}
-
+.pan-box,
 .master-strip .master-fader-area {
   margin-top: auto;
+  flex-shrink: 0;
 }
 
 .fader-with-meter {
