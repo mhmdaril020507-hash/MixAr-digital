@@ -15,6 +15,8 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -42,6 +44,7 @@ public class MainActivity extends BridgeActivity {
 
     private static final String TAG = "MixerAudio";
     private static final float DEFAULT_BROWSER_WEIGHT = 0.48f;
+    private static final long LEVEL_NOTIFY_THROTTLE_MS = 25L;
 
     private WebView browserWebView;
     private LinearLayout browserPanel;
@@ -51,10 +54,19 @@ public class MainActivity extends BridgeActivity {
     private SeekBar browserVolumeBar;
     private TextView browserVolumeLabel;
     private boolean isExpanded = false;
+    private boolean syncingVolumeBarFromBridge = false;
     private float currentBrowserVolume = 1.0f;
+    private float pendingNotifyVolume = 1.0f;
+    private long lastLevelNotifyTime = 0L;
     private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
     private float lastSplitRawY = 0f;
     private long lastDividerTapTime = 0L;
+
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable pendingLevelNotifyRunnable = () -> {
+        lastLevelNotifyTime = android.os.SystemClock.uptimeMillis();
+        sendBrowserLevelToMixer(pendingNotifyVolume);
+    };
 
     private AudioManager audioManager;
     private AudioDeviceCallback audioDeviceCallback;
@@ -92,7 +104,6 @@ public class MainActivity extends BridgeActivity {
                 return;
             }
 
-            // Ambil root view asli milik Capacitor BridgeActivity tanpa menghancurkannya
             View originalCapRoot = contentRoot.getChildAt(0);
             contentRoot.removeView(originalCapRoot);
 
@@ -104,7 +115,6 @@ public class MainActivity extends BridgeActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT
             ));
 
-            // 1. Panel Atas: Browser
             browserPanel = buildBrowserPanel();
             splitRoot.addView(browserPanel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -112,14 +122,12 @@ public class MainActivity extends BridgeActivity {
                 DEFAULT_BROWSER_WEIGHT
             ));
 
-            // 2. Garis Seret Putih
             splitDivider = buildWhiteSplitDivider();
             splitRoot.addView(splitDivider, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(14)
             ));
 
-            // 3. Panel Bawah: Container Asli Capacitor
             mainWebViewContainer = new FrameLayout(this);
             mainWebViewContainer.addView(originalCapRoot, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -134,7 +142,6 @@ public class MainActivity extends BridgeActivity {
             contentRoot.addView(splitRoot);
             setupSplitDivider();
 
-            // Daftarkan AndroidBridge pada Capacitor WebView dan tunda inisialisasi browserWebView
             splitRoot.post(() -> {
                 try {
                     WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
@@ -179,7 +186,6 @@ public class MainActivity extends BridgeActivity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(Color.parseColor("#1f2124"));
 
-        // Toolbar atas
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -224,7 +230,6 @@ public class MainActivity extends BridgeActivity {
             dp(44)
         ));
 
-        // WebView Browser
         browserWebView = new WebView(this);
         browserWebView.setBackgroundColor(Color.parseColor("#202124"));
         panel.addView(browserWebView, new LinearLayout.LayoutParams(
@@ -233,7 +238,6 @@ public class MainActivity extends BridgeActivity {
             1f
         ));
 
-        // Volume Bar Browser
         LinearLayout volumeRow = new LinearLayout(this);
         volumeRow.setOrientation(LinearLayout.HORIZONTAL);
         volumeRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -276,7 +280,6 @@ public class MainActivity extends BridgeActivity {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        // Listeners tombol toolbar
         btnBack.setOnClickListener(v -> { if (browserWebView != null && browserWebView.canGoBack()) browserWebView.goBack(); });
         btnForward.setOnClickListener(v -> { if (browserWebView != null && browserWebView.canGoForward()) browserWebView.goForward(); });
         btnReload.setOnClickListener(v -> { if (browserWebView != null) browserWebView.reload(); });
@@ -301,15 +304,21 @@ public class MainActivity extends BridgeActivity {
                 float vol = Math.max(0f, Math.min(1f, progress / 100f));
                 currentBrowserVolume = vol;
                 updateBrowserVolumeDbText(progress);
-                applyVolumeToWebMedia(vol);
-                notifyMixerBrowserLevel(vol);
+                if (fromUser && !syncingVolumeBarFromBridge) {
+                    notifyMixerBrowserLevel(vol);
+                }
             }
 
             @Override
             public void onStartTrackingTouch(SeekBar seekBar) {}
 
             @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {}
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                uiHandler.removeCallbacks(pendingLevelNotifyRunnable);
+                lastLevelNotifyTime = android.os.SystemClock.uptimeMillis();
+                sendBrowserLevelToMixer(currentBrowserVolume);
+                applyVolumeToWebMedia(currentBrowserVolume);
+            }
         });
 
         return panel;
@@ -516,13 +525,26 @@ public class MainActivity extends BridgeActivity {
         browserWebView.evaluateJavascript(js, null);
     }
 
-    private void notifyMixerBrowserLevel(float level01) {
+    private void sendBrowserLevelToMixer(float level01) {
         WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
         if (mixerWebView == null) return;
         mixerWebView.evaluateJavascript(
             "if(typeof window.setBrowserSourceLevel === 'function') { window.setBrowserSourceLevel(" + level01 + "); }",
             null
         );
+    }
+
+    private void notifyMixerBrowserLevel(float level01) {
+        pendingNotifyVolume = level01;
+        long now = android.os.SystemClock.uptimeMillis();
+        long elapsed = now - lastLevelNotifyTime;
+        uiHandler.removeCallbacks(pendingLevelNotifyRunnable);
+        if (elapsed >= LEVEL_NOTIFY_THROTTLE_MS) {
+            lastLevelNotifyTime = now;
+            sendBrowserLevelToMixer(level01);
+        } else {
+            uiHandler.postDelayed(pendingLevelNotifyRunnable, LEVEL_NOTIFY_THROTTLE_MS - elapsed);
+        }
     }
 
     private void injectBrowserAudioHook(WebView view) {
@@ -605,7 +627,7 @@ public class MainActivity extends BridgeActivity {
             "      attachMedia(e.target);" +
             "    }" +
             "  }, true);" +
-            "  setInterval(scanAllMedia, 2500);" +
+            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 2500);" +
             "}" +
             "scanAllMedia();" +
             "})();";
@@ -657,11 +679,12 @@ public class MainActivity extends BridgeActivity {
             currentBrowserVolume = safeVolume;
             int prog = Math.round(safeVolume * 100f);
             if (browserVolumeBar != null && browserVolumeBar.getProgress() != prog) {
+                syncingVolumeBarFromBridge = true;
                 browserVolumeBar.setProgress(prog);
+                syncingVolumeBarFromBridge = false;
             }
             updateBrowserVolumeDbText(prog);
-            applyVolumeToWebMedia(safeVolume);
-            notifyMixerBrowserLevel(safeVolume);
+            sendBrowserLevelToMixer(safeVolume);
         });
     }
 
@@ -687,6 +710,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onDestroy() {
+        uiHandler.removeCallbacks(pendingLevelNotifyRunnable);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioManager != null && audioDeviceCallback != null) {
             try {
                 audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
@@ -696,6 +720,23 @@ public class MainActivity extends BridgeActivity {
             try {
                 unregisterReceiver(usbReceiver);
             } catch (Exception ignored) {}
+        }
+        if (browserWebView != null) {
+            try {
+                browserWebView.evaluateJavascript(
+                    "if(window.__sigitalllScanTimer){clearInterval(window.__sigitalllScanTimer);}" +
+                    "if(window.__sigitalllCtx && typeof window.__sigitalllCtx.close==='function'){window.__sigitalllCtx.close().catch(function(){});}",
+                    null
+                );
+                browserWebView.stopLoading();
+                ViewGroup parent = (ViewGroup) browserWebView.getParent();
+                if (parent != null) {
+                    parent.removeView(browserWebView);
+                }
+                browserWebView.removeJavascriptInterface("AndroidBridge");
+                browserWebView.destroy();
+            } catch (Exception ignored) {}
+            browserWebView = null;
         }
         super.onDestroy();
     }
