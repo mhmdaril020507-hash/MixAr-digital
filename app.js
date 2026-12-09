@@ -6,12 +6,14 @@
 
   const toast = $('#toast');
   const channels = new Map();
+  const activeChannelIds = [1, 2, 3, 4, 6];
 
   const defaults = {
     1: { level: 78, effects: { echo: 12, reverb: 8, harm: 0, chorus: 0 } },
     2: { level: 78, effects: { echo: 12, reverb: 8, harm: 0, chorus: 0 } },
     3: { level: 78 },
     4: { level: 78 },
+    6: { level: 78 },
     5: { level: 82 }
   };
 
@@ -25,6 +27,12 @@
   let playerBoundEl = null;
   let playerUrl = null;
   let toastTimer = 0;
+
+  // State khusus Channel 6 (PAD / Soundboard)
+  let padBuffer = null;
+  let padActiveSource = null;
+  let padUrl = null;
+  let padRafId = 0;
 
   // Bus khusus Channel 3 (Browser / Stream)
   let browserInputGain = null;
@@ -157,7 +165,7 @@
   }
 
   // --------------------------------------------------
-  // CHANNEL GRAPH (TERISOLASI PER CHANNEL 1-4)
+  // CHANNEL GRAPH (TERISOLASI PER CHANNEL 1-4 & 6)
   // --------------------------------------------------
 
   function makeChannel(number) {
@@ -187,11 +195,11 @@
       sources: [],
       mute: false,
       solo: false,
-      level: defaults[number].level,
+      level: defaults[number]?.level ?? 78,
       effects: {}
     };
 
-    // Efek hanya untuk Channel 1 & 2 (Mic)
+    // Efek hanya untuk Channel 1 & 2 (Mic). Channel 3, 4 & 6 murni tanpa efek internal.
     if (number === 1 || number === 2) {
       const delay = context.createDelay(1.2);
       const feedback = context.createGain();
@@ -199,6 +207,7 @@
 
       delay.delayTime.value = 0.24;
       feedback.gain.value = 0.27;
+      echo.gain.value = 0;
 
       input.connect(delay);
       delay.connect(feedback);
@@ -210,6 +219,7 @@
       const reverbWet = context.createGain();
 
       reverb.buffer = makeImpulse();
+      reverbWet.gain.value = 0;
 
       input.connect(reverb);
       reverb.connect(reverbWet);
@@ -222,6 +232,7 @@
       const depth = context.createGain();
 
       chorusDelay.delayTime.value = 0.026;
+      chorusWet.gain.value = 0;
       lfo.frequency.value = 0.75;
       depth.gain.value = 0.008;
 
@@ -245,6 +256,7 @@
 
       shaper.curve = curve;
       shaper.oversample = '2x';
+      harmWet.gain.value = 0;
 
       input.connect(shaper);
       shaper.connect(harmWet);
@@ -272,13 +284,16 @@
     const ch4 = channels.get(4);
     if (!context || !ch4 || !audioPlayerEl) return;
 
+    try {
+      audioPlayerEl.loop = false;
+      audioPlayerEl.preservesPitch = true;
+    } catch (_) {}
+
     if (!playerSource || playerBoundEl !== audioPlayerEl) {
       try {
         playerSource = context.createMediaElementSource(audioPlayerEl);
         playerBoundEl = audioPlayerEl;
-      } catch (_) {
-        // Elemen sudah pernah di-bind ke MediaElementAudioSourceNode sebelumnya
-      }
+      } catch (_) {}
     }
 
     if (playerSource) {
@@ -316,8 +331,7 @@
     masterSplitter.connect(masterR, 1);
     masterGain.connect(context.destination);
 
-    // Channel 1-4 masing-masing terhubung ke meter sendiri & masterGain saja
-    for (let n = 1; n <= 4; n++) {
+    for (const n of activeChannelIds) {
       const graph = channels.get(n);
       if (!graph) continue;
       try {
@@ -330,7 +344,6 @@
       graph.panner.connect(masterGain);
     }
 
-    // Channel 3 khusus menerima browserInputGain
     const ch3 = channels.get(3);
     if (ch3 && browserInputGain) {
       try {
@@ -340,8 +353,57 @@
       browserInputGain.connect(ch3.input);
     }
 
-    // Channel 4 khusus menerima audio player
     ensurePlayerConnected();
+  }
+
+  // --------------------------------------------------
+  // EFFECT CONTROL (TUNGGAL UNTUK CHANNEL 1 & 2)
+  // --------------------------------------------------
+
+  function applyEffect(input, explicitValue = null) {
+    if (!input) return;
+
+    const n = Number(input.dataset.channel);
+    if (n !== 1 && n !== 2) return;
+
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const raw = explicitValue !== null ? Number(explicitValue) : Number(input.value);
+    const clamped = Math.max(min, Math.min(max, Math.round(Number.isFinite(raw) ? raw : 0)));
+
+    input.value = String(clamped);
+
+    const amount = Math.round(((clamped - min) / (max - min || 1)) * 100);
+    const control = input.closest('.knob-control') || input.parentElement;
+    if (!control) return;
+
+    const knob = $('.knob', control);
+    const output = $('output', control);
+
+    if (knob) {
+      knob.style.setProperty('--knob-angle', `${-135 + amount * 2.7}deg`);
+      knob.style.setProperty('--knob-pct', String(amount));
+    }
+
+    if (output) {
+      output.textContent = `${String(amount).padStart(2, '0')}%`;
+    }
+
+    const effect = input.dataset.fx;
+    const node = channels.get(n)?.effects?.[effect];
+
+    if (node && context) {
+      const maximum = {
+        echo: 0.48,
+        reverb: 0.5,
+        chorus: 0.48,
+        harm: 0.55
+      };
+
+      const targetGain = (amount / 100) * (maximum[effect] ?? 0.48);
+      node.gain.cancelScheduledValues(context.currentTime);
+      node.gain.setTargetAtTime(targetGain, context.currentTime, 0.005);
+    }
   }
 
   // --------------------------------------------------
@@ -383,7 +445,7 @@
       masterL.smoothingTimeConstant = 0.65;
       masterR.smoothingTimeConstant = 0.65;
 
-      for (let n = 1; n <= 4; n++) {
+      for (const n of activeChannelIds) {
         channels.set(n, makeChannel(n));
       }
 
@@ -403,7 +465,7 @@
 
       ensurePlayerConnected();
 
-      for (let n = 1; n <= 4; n++) {
+      for (const n of activeChannelIds) {
         const graph = channels.get(n);
         const faderInput = $(`.channel-fader[data-channel="${n}"]`);
         const panInput = $(`[data-pan="${n}"]`);
@@ -528,9 +590,9 @@
   function refreshChannelGains() {
     if (!context) return;
 
-    const soloActive = [1, 2, 3, 4].some(n => channels.get(n)?.solo);
+    const soloActive = activeChannelIds.some(n => channels.get(n)?.solo);
 
-    for (let n = 1; n <= 4; n++) {
+    for (const n of activeChannelIds) {
       const graph = channels.get(n);
       const strip = $(`.channel-strip[data-channel="${n}"]`);
 
@@ -542,49 +604,6 @@
       graph.sum.gain.cancelScheduledValues(context.currentTime);
       graph.sum.gain.setTargetAtTime(gain, context.currentTime, 0.008);
       strip.classList.toggle('solo-suppressed', suppressed);
-    }
-  }
-
-  // --------------------------------------------------
-  // EFFECT CONTROL (KHUSUS CHANNEL 1 & 2)
-  // --------------------------------------------------
-
-  function applyEffect(input) {
-    const n = Number(input.dataset.channel);
-    if (n !== 1 && n !== 2) return;
-
-    const effect = input.dataset.fx;
-    const amount = Number(input.value);
-    const parent = input.parentElement;
-
-    if (!parent) return;
-
-    const knob = $('.knob', parent);
-    const output = $('output', parent);
-
-    if (knob) {
-      knob.style.setProperty('--knob-angle', `${-135 + amount * 2.7}deg`);
-    }
-
-    if (output) {
-      output.textContent = `${String(amount).padStart(2, '0')}%`;
-    }
-
-    const node = channels.get(n)?.effects[effect];
-
-    if (node && context) {
-      const maximum = {
-        echo: 0.48,
-        reverb: 0.5,
-        chorus: 0.48,
-        harm: 0.55
-      };
-
-      node.gain.setTargetAtTime(
-        (amount / 100) * maximum[effect],
-        context.currentTime,
-        0.02
-      );
     }
   }
 
@@ -613,7 +632,6 @@
   }
 
   async function connectMic(number) {
-    // Hanya boleh masuk ke Channel 1 atau Channel 2
     if (number !== 1 && number !== 2) return;
 
     if (!context) {
@@ -633,7 +651,6 @@
 
     if (!graph || !button) return;
 
-    // Jika sudah terhubung, klik ulang memutus mic dengan bersih agar tidak menumpuk
     if (graph.sources.some(item => item.kind === 'mic')) {
       disconnectChannelMic(number);
       button.classList.remove('connected');
@@ -649,13 +666,18 @@
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: false
-        }
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+      } catch (_) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
 
       const source = context.createMediaStreamSource(stream);
       source.connect(graph.input);
@@ -752,6 +774,11 @@
         return false;
       }
 
+      const now = context.currentTime;
+      if (browserPcmActive && browserPcmNextTime > now + 0.25) {
+        return false;
+      }
+
       const binary = atob(base64Audio);
       const bytesPerFrame = channelsCount * 2;
       const frameCount = Math.floor(binary.length / bytesPerFrame);
@@ -787,9 +814,8 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      const now = context.currentTime;
-      if (!browserPcmActive || browserPcmNextTime < now + 0.005 || browserPcmNextTime > now + 0.6) {
-        browserPcmNextTime = now + 0.12;
+      if (!browserPcmActive || browserPcmNextTime < now + 0.005) {
+        browserPcmNextTime = now + 0.08;
       }
 
       source.start(browserPcmNextTime);
@@ -802,7 +828,7 @@
           source.disconnect();
         } catch (_) {}
         browserPcmSources = browserPcmSources.filter(item => item !== source);
-        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime - 0.01) {
+        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime) {
           browserPcmActive = false;
         }
       };
@@ -873,7 +899,7 @@
         return;
       }
 
-      for (let n = 1; n <= 4; n++) {
+      for (const n of activeChannelIds) {
         const graph = channels.get(n);
         if (graph) {
           meter(`meter${n}L`, meterValue(graph.left));
@@ -903,10 +929,31 @@
   // --------------------------------------------------
 
   function updatePan(input) {
+    if (!input) return;
+
     const n = Number(input.dataset.pan);
-    const value = Number(input.value);
+    const value = Math.max(-100, Math.min(100, Number(input.value || 0)));
+    input.value = String(value);
+
     const graph = channels.get(n);
-    const outputEl = $('output', input.parentElement);
+    const panBox = input.closest('.pan-box') || input.parentElement;
+    const outputEl = $('output', panBox);
+    const trackEl = $('.pan-track', panBox);
+    const thumbEl = $('.pan-thumb', panBox);
+
+    const pct = ((value + 100) / 200) * 100;
+
+    if (thumbEl) {
+      thumbEl.style.setProperty('--pan-pct', String(pct));
+    }
+
+    if (trackEl) {
+      const center = 50;
+      const leftPct = Math.min(center, pct);
+      const widthPct = Math.abs(pct - center);
+      trackEl.style.setProperty('--pan-fill-left', `${leftPct}%`);
+      trackEl.style.setProperty('--pan-fill-width', `${widthPct}%`);
+    }
 
     if (outputEl) {
       outputEl.textContent =
@@ -947,6 +994,132 @@
   }
 
   // --------------------------------------------------
+  // PAD / SOUNDBOARD (KHUSUS CHANNEL 6)
+  // --------------------------------------------------
+
+  function stopPadPlayback() {
+    if (padActiveSource) {
+      try {
+        padActiveSource.onended = null;
+        padActiveSource.stop();
+        padActiveSource.disconnect();
+      } catch (_) {}
+      padActiveSource = null;
+    }
+
+    cancelAnimationFrame(padRafId);
+
+    const bar = $('#padProgress');
+    const cur = $('#padCurrentTime');
+    const state = $('#padState');
+
+    if (bar) bar.style.width = '0%';
+    if (cur) cur.textContent = '0:00';
+    if (state && padBuffer) state.textContent = 'Ready';
+  }
+
+  $('#padAudioFile')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!context) {
+      await startAudio();
+    }
+    if (!context) return;
+
+    stopPadPlayback();
+
+    if (padUrl) {
+      URL.revokeObjectURL(padUrl);
+    }
+    padUrl = URL.createObjectURL(file);
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      padBuffer = await context.decodeAudioData(arrayBuffer);
+
+      const nameEl = $('#padFileName');
+      const durEl = $('#padDuration');
+      const stateEl = $('#padState');
+
+      if (nameEl) nameEl.textContent = file.name;
+      if (durEl) durEl.textContent = timeText(padBuffer.duration);
+      if (stateEl) stateEl.textContent = 'Ready';
+
+      notify(`${file.name} siap dipicu di Channel PAD.`);
+    } catch (error) {
+      console.error(error);
+      notify('File audio PAD tidak dapat didekode.');
+    }
+  });
+
+  $('#triggerPad')?.addEventListener('click', async () => {
+    if (!padBuffer) {
+      notify('Pilih file SFX atau jingle terlebih dahulu.');
+      $('#padAudioFile')?.click();
+      return;
+    }
+
+    if (!context) {
+      await startAudio();
+    }
+    if (context?.state === 'suspended') {
+      await context.resume().catch(() => {});
+    }
+
+    const ch6 = channels.get(6);
+    if (!context || !ch6) return;
+
+    if (padActiveSource) {
+      try {
+        padActiveSource.onended = null;
+        padActiveSource.stop();
+        padActiveSource.disconnect();
+      } catch (_) {}
+    }
+    cancelAnimationFrame(padRafId);
+
+    const src = context.createBufferSource();
+    src.buffer = padBuffer;
+    src.connect(ch6.input);
+
+    const startedAt = context.currentTime;
+    const duration = padBuffer.duration;
+    src.start(startedAt);
+    padActiveSource = src;
+
+    const stateEl = $('#padState');
+    const bar = $('#padProgress');
+    const cur = $('#padCurrentTime');
+
+    if (stateEl) stateEl.textContent = 'Triggered';
+
+    const tickProgress = () => {
+      if (!padActiveSource || padActiveSource !== src || !context) return;
+      const elapsed = Math.max(0, context.currentTime - startedAt);
+      const pct = Math.min(100, (elapsed / Math.max(0.01, duration)) * 100);
+      if (bar) bar.style.width = `${pct}%`;
+      if (cur) cur.textContent = timeText(elapsed);
+      if (elapsed < duration) {
+        padRafId = requestAnimationFrame(tickProgress);
+      }
+    };
+    padRafId = requestAnimationFrame(tickProgress);
+
+    src.onended = () => {
+      if (padActiveSource === src) {
+        padActiveSource = null;
+      }
+      cancelAnimationFrame(padRafId);
+      if (bar) bar.style.width = '0%';
+      if (cur) cur.textContent = '0:00';
+      if (stateEl) stateEl.textContent = 'Ready';
+    };
+  });
+
+  $('#stopPad')?.addEventListener('click', stopPadPlayback);
+
+  // --------------------------------------------------
   // AUTO START & UI CONTROLS
   // --------------------------------------------------
 
@@ -972,7 +1145,9 @@
   });
 
   $('#resetButton')?.addEventListener('click', () => {
-    for (let n = 1; n <= 5; n++) {
+    stopPadPlayback();
+
+    for (const n of [...activeChannelIds, 5]) {
       const strip = $(`.channel-strip[data-channel="${n}"]`);
       const fader = $(`.channel-fader[data-channel="${n}"]`);
 
@@ -1000,8 +1175,7 @@
         for (const [effect, value] of Object.entries(defaults[n].effects)) {
           const control = $(`[data-fx="${effect}"][data-channel="${n}"]`);
           if (control) {
-            control.value = value;
-            applyEffect(control);
+            applyEffect(control, value);
           }
         }
       }
@@ -1015,24 +1189,179 @@
   });
 
   $$('.channel-fader').forEach(input => {
-    input.addEventListener('input', () => {
-      applyLevel(Number(input.dataset.channel), input.value);
+    const channelNum = Number(input.dataset.channel);
+    const minVal = Number(input.min || 0);
+    const maxVal = Number(input.max || 100);
+    const span = maxVal - minVal || 100;
+
+    const pxForFullRange = 230;
+
+    let activePointerId = null;
+    let lastY = 0;
+    let floatVal = Number(input.value || defaults[channelNum]?.level || 78);
+
+    const commitFaderValue = nextVal => {
+      const clamped = Math.max(minVal, Math.min(maxVal, nextVal));
+      const rounded = Math.round(clamped * 2) / 2;
+      floatVal = clamped;
+      input.value = String(rounded);
+      applyLevel(channelNum, rounded);
+    };
+
+    input.addEventListener('pointerdown', e => {
+      activePointerId = e.pointerId;
+      lastY = e.clientY;
+      floatVal = Number(input.value || 0);
+      e.preventDefault();
+      try {
+        input.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
     });
+
+    input.addEventListener('pointermove', e => {
+      if (activePointerId !== e.pointerId) return;
+      const dy = lastY - e.clientY;
+      lastY = e.clientY;
+      commitFaderValue(floatVal + (dy / pxForFullRange) * span);
+    });
+
+    const releaseFader = e => {
+      if (activePointerId === e.pointerId) {
+        activePointerId = null;
+        try {
+          input.releasePointerCapture?.(e.pointerId);
+        } catch (_) {}
+      }
+    };
+
+    input.addEventListener('pointerup', releaseFader);
+    input.addEventListener('pointercancel', releaseFader);
+
+    input.addEventListener('input', () => {
+      floatVal = Number(input.value || 0);
+      applyLevel(channelNum, input.value);
+    });
+
     input.addEventListener('change', () => {
-      applyLevel(Number(input.dataset.channel), input.value);
+      commitFaderValue(Number(input.value));
     });
   });
 
   $$('[data-pan]').forEach(input => {
+    const wrap = input.closest('.pan-slider-wrap') || input.parentElement;
+    let activePointerId = null;
+
+    const setPanFromClientX = clientX => {
+      if (!wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width <= 0) return;
+
+      const thumbPad = 6;
+      const usableWidth = Math.max(1, rect.width - thumbPad * 2);
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left - thumbPad) / usableWidth));
+      const panValue = Math.round(ratio * 200 - 100);
+
+      input.value = String(panValue);
+      updatePan(input);
+    };
+
+    updatePan(input);
+
     input.addEventListener('input', () => {
+      updatePan(input);
+    });
+
+    wrap?.addEventListener('pointerdown', e => {
+      activePointerId = e.pointerId;
+      e.preventDefault();
+      try {
+        wrap.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
+      setPanFromClientX(e.clientX);
+    });
+
+    wrap?.addEventListener('pointermove', e => {
+      if (activePointerId !== e.pointerId) return;
+      setPanFromClientX(e.clientX);
+    });
+
+    const releasePan = e => {
+      if (activePointerId === e.pointerId) {
+        activePointerId = null;
+        try {
+          wrap.releasePointerCapture?.(e.pointerId);
+        } catch (_) {}
+      }
+    };
+
+    wrap?.addEventListener('pointerup', releasePan);
+    wrap?.addEventListener('pointercancel', releasePan);
+
+    wrap?.addEventListener('dblclick', () => {
+      input.value = '0';
       updatePan(input);
     });
   });
 
-  $$('[data-fx]').forEach(input => {
-    input.addEventListener('input', () => {
+  $$('.knob-control').forEach(control => {
+    const input = $('input[type="range"][data-fx]', control);
+    if (!input) return;
+
+    applyEffect(input);
+
+    let activePointerId = null;
+    let lastX = 0;
+    let lastY = 0;
+    let currentFloatVal = Number(input.value || 0);
+
+    const syncFromInput = () => {
+      currentFloatVal = Number(input.value || 0);
       applyEffect(input);
+    };
+
+    input.addEventListener('input', syncFromInput);
+    input.addEventListener('change', syncFromInput);
+
+    control.addEventListener('pointerdown', e => {
+      activePointerId = e.pointerId;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      currentFloatVal = Number(input.value || 0);
+      try {
+        control.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
     });
+
+    control.addEventListener('pointermove', e => {
+      if (activePointerId !== e.pointerId) return;
+
+      const dx = e.clientX - lastX;
+      const dy = lastY - e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      const delta = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+      const span = Number(input.max || 100) - Number(input.min || 0);
+      const stepPerPx = span / 170;
+
+      const minVal = Number(input.min || 0);
+      const maxVal = Number(input.max || 100);
+      currentFloatVal = Math.max(minVal, Math.min(maxVal, currentFloatVal + delta * stepPerPx));
+
+      applyEffect(input, currentFloatVal);
+    });
+
+    const endDrag = e => {
+      if (activePointerId === e.pointerId) {
+        activePointerId = null;
+        try {
+          control.releasePointerCapture?.(e.pointerId);
+        } catch (_) {}
+      }
+    };
+
+    control.addEventListener('pointerup', endDrag);
+    control.addEventListener('pointercancel', endDrag);
   });
 
   $$('.mix-toggle').forEach(button => {
@@ -1170,43 +1499,90 @@
     });
   }
 
-  for (let n = 1; n <= 5; n++) {
+  for (const n of [...activeChannelIds, 5]) {
     const faderInput = $(`.channel-fader[data-channel="${n}"]`);
     if (faderInput) {
       setFader(n, faderInput.value);
     }
   }
-
-  $$('[data-fx]').forEach(applyEffect);
+  $$('[data-pan]').forEach(input => updatePan(input));
+  $$('[data-fx]').forEach(input => applyEffect(input));
 
   // --------------------------------------------------
-  // DYNAMIC CONSOLE HEIGHT
+  // DYNAMIC CONSOLE HEIGHT VIA GARIS SERET PUTIH
   // --------------------------------------------------
 
   const consoleElement = $('.console');
-  const expandBtn = $('#expandConsole');
-  const shrinkBtn = $('#shrinkConsole');
-  let currentScaleHeight = 100;
+  const dragHandle = $('#consoleDragHandle');
+  const faderBoxes = $$('.fader-with-meter');
 
-  if (expandBtn && shrinkBtn && consoleElement) {
-    expandBtn.addEventListener('click', () => {
-      if (currentScaleHeight < 120) {
-        currentScaleHeight += 5;
-        consoleElement.style.flex = '0 0 auto';
-        consoleElement.style.height = `${currentScaleHeight}vh`;
-        document.body.style.overflowY = 'auto';
-      }
+  let currentScaleHeight = 100;
+  let dragPointerId = null;
+  let dragLastY = 0;
+  let dragHeightVh = 100;
+
+  function applyConsoleScale(nextVh) {
+    if (!consoleElement) return;
+
+    const minVh = 60;
+    const maxVh = 85;
+    const clampedVh = Math.max(minVh, Math.min(maxVh, nextVh));
+
+    currentScaleHeight = clampedVh;
+    dragHeightVh = clampedVh;
+
+    consoleElement.style.flex = '0 0 auto';
+    consoleElement.style.height = `${clampedVh}vh`;
+
+    // Batasi tinggi fader agar space tengah tidak memanjang & channel tetap kokoh
+    const faderHeightPx = Math.max(190, Math.min(260, Math.round((clampedVh / 200) * 210)));
+    faderBoxes.forEach(box => {
+      box.style.height = `${faderHeightPx}px`;
     });
 
-    shrinkBtn.addEventListener('click', () => {
-      if (currentScaleHeight > 65) {
-        currentScaleHeight -= 5;
-        consoleElement.style.flex = '0 0 auto';
-        consoleElement.style.height = `${currentScaleHeight}vh`;
-        if (currentScaleHeight <= 85) {
-          document.body.style.overflowY = 'hidden';
-        }
-      }
+    document.body.style.overflowY = clampedVh > 96 ? 'auto' : 'hidden';
+  }
+
+
+  if (dragHandle && consoleElement) {
+    dragHandle.addEventListener('pointerdown', e => {
+      dragPointerId = e.pointerId;
+      dragLastY = e.clientY;
+      const vh = Math.max(1, window.innerHeight);
+      dragHeightVh = consoleElement.getBoundingClientRect().height
+        ? (consoleElement.getBoundingClientRect().height / vh) * 100
+        : currentScaleHeight;
+
+      dragHandle.classList.add('dragging');
+      e.preventDefault();
+      try {
+        dragHandle.setPointerCapture?.(e.pointerId);
+      } catch (_) {}
+    });
+
+    dragHandle.addEventListener('pointermove', e => {
+      if (dragPointerId !== e.pointerId) return;
+      const dy = dragLastY - e.clientY;
+      dragLastY = e.clientY;
+      const vh = Math.max(1, window.innerHeight);
+      const deltaVh = (dy / vh) * 100 * 1.2;
+      applyConsoleScale(dragHeightVh + deltaVh);
+    });
+
+    const endHandleDrag = e => {
+      if (dragPointerId !== e.pointerId) return;
+      dragPointerId = null;
+      dragHandle.classList.remove('dragging');
+      try {
+        dragHandle.releasePointerCapture?.(e.pointerId);
+      } catch (_) {}
+    };
+
+    dragHandle.addEventListener('pointerup', endHandleDrag);
+    dragHandle.addEventListener('pointercancel', endHandleDrag);
+
+    dragHandle.addEventListener('dblclick', () => {
+      applyConsoleScale(100);
     });
   }
 
@@ -1222,6 +1598,12 @@
 
   window.addEventListener('pagehide', () => {
     window.stopBrowserPcm();
+    stopPadPlayback();
+
+    if (padUrl) {
+      URL.revokeObjectURL(padUrl);
+      padUrl = null;
+    }
 
     disconnectChannelMic(1);
     disconnectChannelMic(2);
