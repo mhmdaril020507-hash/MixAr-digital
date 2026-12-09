@@ -40,8 +40,7 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  let browserPcmJitterTarget = 0.18;
-  let syncingBrowserVolumeFromMixer = false;
+  const browserPcmJitterTarget = 0.06;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -583,18 +582,6 @@
     }
 
     setFader(number, numVal);
-
-    if (
-      number === 3 &&
-      !syncingBrowserVolumeFromMixer &&
-      window.AndroidBridge &&
-      typeof window.AndroidBridge.setBrowserVolume === 'function'
-    ) {
-      const norm01 = Math.max(0, Math.min(1, numVal / 100));
-      try {
-        window.AndroidBridge.setBrowserVolume(norm01);
-      } catch (_) {}
-    }
   }
 
   // --------------------------------------------------
@@ -757,23 +744,6 @@
         0.002
       );
     }
-
-    const ch3Fader = $('.channel-fader[data-channel="3"]');
-    if (ch3Fader) {
-      const targetVal = Math.round(safeLevel * 100);
-      if (Number(ch3Fader.value) !== targetVal) {
-        syncingBrowserVolumeFromMixer = true;
-        ch3Fader.value = String(targetVal);
-        const ch3Graph = channels.get(3);
-        if (ch3Graph) {
-          ch3Graph.level = targetVal;
-        }
-        setFader(3, targetVal);
-        setTimeout(() => {
-          syncingBrowserVolumeFromMixer = false;
-        }, 0);
-      }
-    }
   };
 
   window.pushBrowserPcm = function(
@@ -808,8 +778,8 @@
 
       const now = context.currentTime;
 
-      // Cegah penumpukan delay berlebih (>650ms)
-      if (browserPcmActive && browserPcmNextTime > now + 0.65) {
+      // Cegah penumpukan delay berlebih (>350ms)
+      if (browserPcmActive && browserPcmNextTime > now + 0.35) {
         return false;
       }
 
@@ -848,8 +818,8 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      // Isi ulang jitter buffer saat antrean kosong atau tertinggal
-      if (!browserPcmActive || browserPcmNextTime <= now + 0.01) {
+      // Pulihkan antrean jika kosong atau tertinggal di belakang waktu saat ini
+      if (!browserPcmActive || browserPcmNextTime < now) {
         browserPcmNextTime = now + browserPcmJitterTarget;
       }
 
