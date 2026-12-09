@@ -34,7 +34,7 @@
   let padUrl = null;
   let padRafId = 0;
 
-  // Bus khusus Channel 3 (Browser / Stream - Mono)
+  // Bus khusus Channel 3 (Browser / Stream)
   let browserInputGain = null;
   let browserSourceLevel = 1.0;
   let browserPcmNextTime = 0;
@@ -728,7 +728,7 @@
   }
 
   // --------------------------------------------------
-  // BROWSER SOURCE LEVEL & PCM RECEIVER (KHUSUS CHANNEL 3 - MONO)
+  // BROWSER SOURCE LEVEL & PCM RECEIVER (KHUSUS CHANNEL 3)
   // --------------------------------------------------
 
   window.setBrowserSourceLevel = function(value01) {
@@ -746,10 +746,19 @@
     }
   };
 
+  function decodeBase64Int16(base64Str) {
+    const binary = atob(base64Str);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+  }
+
   window.pushBrowserPcm = async function(
     pcmData,
     sampleRate = 48000,
-    channelCount = 1
+    channelCount = 2
   ) {
     if (!context || context.state === 'closed') {
       await startAudio().catch(() => {});
@@ -769,34 +778,45 @@
         return false;
       }
 
-      const samples = Array.isArray(pcmData)
-        ? pcmData
-        : Array.isArray(pcmData?.samples)
-          ? pcmData.samples
-          : null;
+      const chCount = Math.max(1, Math.min(2, Number(channelCount) || 1));
+      let int16Samples = null;
 
-      if (!samples || samples.length <= 0) {
+      if (typeof pcmData === 'string') {
+        if (!pcmData.length) return false;
+        int16Samples = decodeBase64Int16(pcmData);
+      } else if (Array.isArray(pcmData)) {
+        int16Samples = Int16Array.from(pcmData);
+      } else if (Array.isArray(pcmData?.samples)) {
+        int16Samples = Int16Array.from(pcmData.samples);
+      }
+
+      if (!int16Samples || int16Samples.length <= 0) {
+        return false;
+      }
+
+      const frameCount = Math.floor(int16Samples.length / chCount);
+      if (frameCount <= 0) {
         return false;
       }
 
       const now = context.currentTime;
-
       if (browserPcmActive && browserPcmNextTime > now + 1.2) {
         return false;
       }
 
       const note = $('#youtubeNote');
-      if (note && note.textContent !== 'Audio browser aktif di Channel 3 (Mono)') {
-        note.textContent = 'Audio browser aktif di Channel 3 (Mono)';
+      if (note && note.textContent !== 'Audio browser aktif di Channel 3') {
+        note.textContent = 'Audio browser aktif di Channel 3';
         note.style.color = '#c7fa54';
       }
 
-      const audioBuffer = context.createBuffer(1, samples.length, rate);
-      const output = audioBuffer.getChannelData(0);
-
-      for (let i = 0; i < samples.length; i++) {
-        const val = Number(samples[i] || 0);
-        output[i] = val < 0 ? val / 32768 : val / 32767;
+      const audioBuffer = context.createBuffer(chCount, frameCount, rate);
+      for (let ch = 0; ch < chCount; ch++) {
+        const out = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < frameCount; i++) {
+          const val = int16Samples[i * chCount + ch] || 0;
+          out[i] = val < 0 ? val / 32768 : val / 32767;
+        }
       }
 
       const source = context.createBufferSource();
@@ -826,7 +846,7 @@
 
       return true;
     } catch (error) {
-      console.error('Browser PCM mono error:', error);
+      console.error('Browser PCM error:', error);
       return false;
     }
   };
