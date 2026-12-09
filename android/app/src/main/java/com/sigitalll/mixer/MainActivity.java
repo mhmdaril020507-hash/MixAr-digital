@@ -562,14 +562,6 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "if (!window.__sigitalllHookedMap) window.__sigitalllHookedMap = new WeakMap();" +
             "var hookedMap = window.__sigitalllHookedMap;" +
-            "function bytesToBase64(bytes) {" +
-            "  var bin = '';" +
-            "  var chunk = 0x8000;" +
-            "  for (var i = 0; i < bytes.length; i += chunk) {" +
-            "    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));" +
-            "  }" +
-            "  return btoa(bin);" +
-            "}" +
             "function attachMedia(el) {" +
             "  if (!el) return;" +
             "  el.muted = false;" +
@@ -581,28 +573,24 @@ public class MainActivity extends BridgeActivity {
             "    if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
             "    var src = existing ? existing.src : ctx.createMediaElementSource(el);" +
             "    if (!existing) {" +
-            "      var proc = ctx.createScriptProcessor(16384, 2, 2);" +
+            "      var proc = ctx.createScriptProcessor(8192, 2, 1);" +
             "      src.connect(proc);" +
             "      proc.connect(window.__sigitalllSilentSink);" +
             "      proc.onaudioprocess = function(ev) {" +
-            "        if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserPcm !== 'function') return;" +
+            "        if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserMonoJson !== 'function') return;" +
             "        var l = ev.inputBuffer.getChannelData(0);" +
             "        var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
             "        var len = l.length;" +
-            "        var pcm = new Int16Array(len * 2);" +
+            "        var mono = new Array(len);" +
             "        var hasSignal = false;" +
             "        for (var i = 0; i < len; i++) {" +
-            "          var sl = l[i];" +
-            "          var sr = r[i];" +
-            "          if (!hasSignal && (sl > 0.0001 || sl < -0.0001 || sr > 0.0001 || sr < -0.0001)) hasSignal = true;" +
-            "          sl = sl > 1 ? 1 : (sl < -1 ? -1 : sl);" +
-            "          sr = sr > 1 ? 1 : (sr < -1 ? -1 : sr);" +
-            "          pcm[i * 2] = sl < 0 ? sl * 0x8000 : sl * 0x7FFF;" +
-            "          pcm[i * 2 + 1] = sr < 0 ? sr * 0x8000 : sr * 0x7FFF;" +
+            "          var sm = (l[i] + r[i]) * 0.5;" +
+            "          if (!hasSignal && (sm > 0.0001 || sm < -0.0001)) hasSignal = true;" +
+            "          sm = sm > 1 ? 1 : (sm < -1 ? -1 : sm);" +
+            "          mono[i] = Math.round(sm < 0 ? sm * 32768 : sm * 32767);" +
             "        }" +
             "        if (!hasSignal) return;" +
-            "        var b64 = bytesToBase64(new Uint8Array(pcm.buffer));" +
-            "        window.AndroidBridge.forwardBrowserPcm(b64, Math.round(ctx.sampleRate), 2);" +
+            "        window.AndroidBridge.forwardBrowserMonoJson(JSON.stringify(mono), Math.round(ctx.sampleRate));" +
             "      };" +
             "    }" +
             "    hookedMap.set(el, { src: src, srcKey: srcKey });" +
@@ -689,14 +677,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @JavascriptInterface
-    public void forwardBrowserPcm(String base64Audio, int sampleRate, int channels) {
-        if (base64Audio == null || base64Audio.isEmpty()) return;
+    public void forwardBrowserMonoJson(String jsonSamples, int sampleRate) {
+        if (jsonSamples == null || jsonSamples.isEmpty()) return;
         runOnUiThread(() -> {
             WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
             if (mixerWebView == null) return;
-            String safeData = org.json.JSONObject.quote(base64Audio);
             mixerWebView.evaluateJavascript(
-                "if(typeof window.pushBrowserPcm === 'function') { window.pushBrowserPcm(" + safeData + ", " + sampleRate + ", " + channels + "); }",
+                "if(typeof window.pushBrowserPcm === 'function') { window.pushBrowserPcm(" + jsonSamples + ", " + sampleRate + ", 1); }",
                 null
             );
         });
