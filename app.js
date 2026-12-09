@@ -34,13 +34,13 @@
   let padUrl = null;
   let padRafId = 0;
 
-  // Bus khusus Channel 3 (Browser / Stream)
+  // Bus khusus Channel 3 (Browser / Stream - Mono)
   let browserInputGain = null;
   let browserSourceLevel = 1.0;
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.09;
+  const browserPcmJitterTarget = 0.10;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -728,7 +728,7 @@
   }
 
   // --------------------------------------------------
-  // BROWSER SOURCE LEVEL & PCM RECEIVER (KHUSUS CHANNEL 3)
+  // BROWSER SOURCE LEVEL & PCM RECEIVER (KHUSUS CHANNEL 3 - MONO)
   // --------------------------------------------------
 
   window.setBrowserSourceLevel = function(value01) {
@@ -747,9 +747,9 @@
   };
 
   window.pushBrowserPcm = function(
-    base64Audio,
+    pcmData,
     sampleRate = 48000,
-    channelCount = 2
+    channelCount = 1
   ) {
     if (!context || context.state === 'closed') {
       startAudio().catch(() => {});
@@ -760,58 +760,45 @@
       context.resume().catch(() => {});
     }
 
-    if (!browserInputGain || typeof base64Audio !== 'string') {
+    if (!browserInputGain || !pcmData) {
       return false;
     }
 
     try {
       const rate = Number(sampleRate);
-      const channelsCount = Number(channelCount);
-
       if (!Number.isFinite(rate) || rate < 8000 || rate > 192000) {
-        return false;
-      }
-
-      if (channelsCount !== 1 && channelsCount !== 2) {
         return false;
       }
 
       const now = context.currentTime;
 
-      // Izinkan sedikit buffer cadangan hingga 850ms agar paket yang telat tidak terbuang
-      if (browserPcmActive && browserPcmNextTime > now + 0.85) {
+      // Izinkan sedikit buffer cadangan hingga 900ms agar paket yang telat tidak terbuang
+      if (browserPcmActive && browserPcmNextTime > now + 0.90) {
         return false;
       }
 
-      const binary = atob(base64Audio);
-      const bytesPerFrame = channelsCount * 2;
-      const frameCount = Math.floor(binary.length / bytesPerFrame);
+      const samples = Array.isArray(pcmData)
+        ? pcmData
+        : Array.isArray(pcmData?.samples)
+          ? pcmData.samples
+          : null;
 
-      if (frameCount <= 0) {
+      if (!samples || samples.length <= 0) {
         return false;
       }
 
       const note = $('#youtubeNote');
-      if (note && note.textContent !== 'Audio browser aktif di Channel 3') {
-        note.textContent = 'Audio browser aktif di Channel 3';
+      if (note && note.textContent !== 'Audio browser aktif di Channel 3 (Mono)') {
+        note.textContent = 'Audio browser aktif di Channel 3 (Mono)';
         note.style.color = '#c7fa54';
       }
 
-      const audioBuffer = context.createBuffer(channelsCount, frameCount, rate);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      const view = new DataView(bytes.buffer);
+      const audioBuffer = context.createBuffer(1, samples.length, rate);
+      const output = audioBuffer.getChannelData(0);
 
-      for (let channel = 0; channel < channelsCount; channel++) {
-        const output = audioBuffer.getChannelData(channel);
-
-        for (let frame = 0; frame < frameCount; frame++) {
-          const offset = (frame * channelsCount + channel) * 2;
-          const sample = view.getInt16(offset, true);
-          output[frame] = sample / 32768;
-        }
+      for (let i = 0; i < samples.length; i++) {
+        const val = Number(samples[i] || 0);
+        output[i] = val < 0 ? val / 32768 : val / 32767;
       }
 
       const source = context.createBufferSource();
@@ -842,7 +829,7 @@
 
       return true;
     } catch (error) {
-      console.error('Browser PCM error:', error);
+      console.error('Browser PCM mono error:', error);
       return false;
     }
   };
