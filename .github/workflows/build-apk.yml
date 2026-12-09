@@ -33,7 +33,6 @@ jobs:
 
       - name: Setup Custom Split-Screen Browser & MainActivity
         run: |
-          mkdir -p android/app/src/main/res/layout
           mkdir -p android/app/src/main/res/drawable
           cat << 'EOF' > android/app/src/main/res/drawable/bg_white_split_bar.xml
           <?xml version="1.0" encoding="utf-8"?>
@@ -51,134 +50,6 @@ jobs:
           </layer-list>
           EOF
 
-          cat << 'EOF' > android/app/src/main/res/layout/activity_main.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent"
-              android:orientation="vertical"
-              android:background="#0d0f12">
-
-              <!-- PANEL ATAS: IN-APP BROWSER (CHROME STYLE) -->
-              <LinearLayout
-                  android:id="@+id/browserPanel"
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="0.48"
-                  android:orientation="vertical"
-                  android:background="#1f2124"
-                  android:visibility="visible">
-
-                  <!-- Address Bar & Navigasi Browser -->
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="44dp"
-                      android:orientation="horizontal"
-                      android:gravity="center_vertical"
-                      android:paddingHorizontal="6dp"
-                      android:background="#17191c">
-
-                      <Button
-                          android:id="@+id/btnBack"
-                          android:layout_width="32dp"
-                          android:layout_height="34dp"
-                          android:background="@android:color/transparent"
-                          android:text="‹"
-                          android:textColor="#e8eaed"
-                          android:textSize="18sp" />
-
-                      <Button
-                          android:id="@+id/btnForward"
-                          android:layout_width="32dp"
-                          android:layout_height="34dp"
-                          android:background="@android:color/transparent"
-                          android:text="›"
-                          android:textColor="#e8eaed"
-                          android:textSize="18sp" />
-
-                      <Button
-                          android:id="@+id/btnReload"
-                          android:layout_width="34dp"
-                          android:layout_height="34dp"
-                          android:background="@android:color/transparent"
-                          android:text="↻"
-                          android:textColor="#e8eaed"
-                          android:textSize="15sp" />
-
-                      <Button
-                          android:id="@+id/btnHome"
-                          android:layout_width="34dp"
-                          android:layout_height="34dp"
-                          android:background="@android:color/transparent"
-                          android:text="⌂"
-                          android:textColor="#e8eaed"
-                          android:textSize="15sp" />
-
-                      <EditText
-                          android:id="@+id/urlInput"
-                          android:layout_width="0dp"
-                          android:layout_height="32dp"
-                          android:layout_weight="1"
-                          android:layout_marginHorizontal="4dp"
-                          android:background="#292c30"
-                          android:hint="Search or type an address"
-                          android:textColorHint="#9aa0a6"
-                          android:textColor="#ffffff"
-                          android:textSize="12sp"
-                          android:paddingHorizontal="12dp"
-                          android:singleLine="true"
-                          android:imeOptions="actionGo"
-                          android:inputType="textUri" />
-
-                      <Button
-                          android:id="@+id/btnToggleSize"
-                          android:layout_width="34dp"
-                          android:layout_height="34dp"
-                          android:background="@android:color/transparent"
-                          android:text="⇅"
-                          android:textColor="#c7fa54"
-                          android:textSize="14sp" />
-
-                      <Button
-                          android:id="@+id/btnCloseBrowser"
-                          android:layout_width="34dp"
-                          android:layout_height="34dp"
-                          android:background="@android:color/transparent"
-                          android:text="✕"
-                          android:textColor="#9aa0a6"
-                          android:textSize="14sp" />
-                  </LinearLayout>
-
-                  <!-- WebView Perender Web / YouTube -->
-                  <WebView
-                      android:id="@+id/browserWebView"
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_weight="1"
-                      android:background="#202124" />
-              </LinearLayout>
-
-              <!-- GARIS SERET PUTIH DI ANTARA BROWSER DAN MIXER -->
-              <View
-                  android:id="@+id/splitDivider"
-                  android:layout_width="match_parent"
-                  android:layout_height="14dp"
-                  android:background="@drawable/bg_white_split_bar"
-                  android:clickable="true"
-                  android:focusable="true"
-                  android:contentDescription="Geser untuk mengatur tinggi browser dan mixer" />
-
-              <!-- PANEL BAWAH: CONTAINER CAPACITOR (MIXER) -->
-              <LinearLayout
-                  android:id="@+id/mainWebViewContainer"
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="0.52"
-                  android:orientation="vertical" />
-
-          </LinearLayout>
-          EOF
-
           mkdir -p android/app/src/main/java/com/sigitalll/mixer
           cat << 'EOF' > android/app/src/main/java/com/sigitalll/mixer/MainActivity.java
           package com.sigitalll.mixer;
@@ -187,6 +58,7 @@ jobs:
           import android.graphics.Bitmap;
           import android.graphics.Color;
           import android.os.Bundle;
+          import android.text.InputType;
           import android.util.Log;
           import android.view.Gravity;
           import android.view.KeyEvent;
@@ -201,9 +73,12 @@ jobs:
           import android.webkit.WebViewClient;
           import android.widget.Button;
           import android.widget.EditText;
+          import android.widget.FrameLayout;
           import android.widget.LinearLayout;
           import android.widget.SeekBar;
           import android.widget.TextView;
+
+          import androidx.core.content.ContextCompat;
 
           import com.getcapacitor.BridgeActivity;
           import java.net.URLEncoder;
@@ -217,7 +92,7 @@ jobs:
               private WebView browserWebView;
               private LinearLayout browserPanel;
               private View splitDivider;
-              private View mainWebViewContainer;
+              private FrameLayout mainWebViewContainer;
               private EditText urlInput;
               private SeekBar browserVolumeBar;
               private TextView browserVolumeLabel;
@@ -248,33 +123,229 @@ jobs:
               @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
               @Override
               protected void onCreate(Bundle savedInstanceState) {
-                  setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar);
                   super.onCreate(savedInstanceState);
-                  setContentView(R.layout.activity_main);
 
-                  browserPanel = findViewById(R.id.browserPanel);
-                  splitDivider = findViewById(R.id.splitDivider);
-                  mainWebViewContainer = findViewById(R.id.mainWebViewContainer);
-                  urlInput = findViewById(R.id.urlInput);
-                  browserWebView = findViewById(R.id.browserWebView);
-
-                  setupBrowserVolumeBar();
-                  setupSplitDivider();
-
-                  WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
-                  if (capWebView != null) {
-                      if (capWebView.getParent() instanceof ViewGroup) {
-                          ((ViewGroup) capWebView.getParent()).removeView(capWebView);
+                  try {
+                      ViewGroup contentRoot = findViewById(android.R.id.content);
+                      if (contentRoot == null || contentRoot.getChildCount() == 0) {
+                          return;
                       }
-                      if (mainWebViewContainer instanceof LinearLayout) {
-                          ((LinearLayout) mainWebViewContainer).addView(capWebView, new LinearLayout.LayoutParams(
-                              ViewGroup.LayoutParams.MATCH_PARENT,
-                              ViewGroup.LayoutParams.MATCH_PARENT
-                          ));
+
+                      View originalCapRoot = contentRoot.getChildAt(0);
+                      contentRoot.removeView(originalCapRoot);
+
+                      LinearLayout splitRoot = new LinearLayout(this);
+                      splitRoot.setOrientation(LinearLayout.VERTICAL);
+                      splitRoot.setBackgroundColor(Color.parseColor("#0d0f12"));
+
+                      browserPanel = buildBrowserPanel();
+                      splitRoot.addView(browserPanel, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          0,
+                          DEFAULT_BROWSER_WEIGHT
+                      ));
+
+                      splitDivider = new View(this);
+                      splitDivider.setClickable(true);
+                      splitDivider.setFocusable(true);
+                      try {
+                          splitDivider.setBackground(ContextCompat.getDrawable(this, R.drawable.bg_white_split_bar));
+                      } catch (Exception ignored) {
+                          splitDivider.setBackgroundColor(Color.WHITE);
                       }
-                      capWebView.addJavascriptInterface(this, "AndroidBridge");
+                      splitRoot.addView(splitDivider, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          dp(14)
+                      ));
+
+                      mainWebViewContainer = new FrameLayout(this);
+                      mainWebViewContainer.addView(originalCapRoot, new FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          ViewGroup.LayoutParams.MATCH_PARENT
+                      ));
+                      splitRoot.addView(mainWebViewContainer, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          0,
+                          1f - DEFAULT_BROWSER_WEIGHT
+                      ));
+
+                      contentRoot.addView(splitRoot, new FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          ViewGroup.LayoutParams.MATCH_PARENT
+                      ));
+
+                      setupSplitDivider();
+
+                      splitRoot.post(() -> {
+                          try {
+                              WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+                              if (capWebView != null) {
+                                  capWebView.addJavascriptInterface(this, "AndroidBridge");
+                              }
+                              initBrowserWebView();
+                          } catch (Exception e) {
+                              Log.e(TAG, "Gagal init WebView tertunda", e);
+                          }
+                      });
+                  } catch (Exception e) {
+                      Log.e(TAG, "Gagal inisialisasi MainActivity", e);
                   }
+              }
 
+              private int dp(int value) {
+                  return Math.round(value * getResources().getDisplayMetrics().density);
+              }
+
+              private LinearLayout buildBrowserPanel() {
+                  LinearLayout panel = new LinearLayout(this);
+                  panel.setOrientation(LinearLayout.VERTICAL);
+                  panel.setBackgroundColor(Color.parseColor("#1f2124"));
+
+                  LinearLayout toolbar = new LinearLayout(this);
+                  toolbar.setOrientation(LinearLayout.HORIZONTAL);
+                  toolbar.setGravity(Gravity.CENTER_VERTICAL);
+                  toolbar.setBackgroundColor(Color.parseColor("#17191c"));
+                  toolbar.setPadding(dp(6), 0, dp(6), 0);
+
+                  Button btnBack = makeNavButton("‹", 18f);
+                  Button btnForward = makeNavButton("›", 18f);
+                  Button btnReload = makeNavButton("↻", 15f);
+                  Button btnHome = makeNavButton("⌂", 15f);
+
+                  urlInput = new EditText(this);
+                  urlInput.setHint("Search or type an address");
+                  urlInput.setHintTextColor(Color.parseColor("#9aa0a6"));
+                  urlInput.setTextColor(Color.WHITE);
+                  urlInput.setTextSize(12f);
+                  urlInput.setSingleLine(true);
+                  urlInput.setImeOptions(EditorInfo.IME_ACTION_GO);
+                  urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+                  urlInput.setBackgroundColor(Color.parseColor("#292c30"));
+                  urlInput.setPadding(dp(12), 0, dp(12), 0);
+
+                  Button btnToggleSize = makeNavButton("⇅", 14f);
+                  btnToggleSize.setTextColor(Color.parseColor("#c7fa54"));
+                  Button btnCloseBrowser = makeNavButton("✕", 14f);
+                  btnCloseBrowser.setTextColor(Color.parseColor("#9aa0a6"));
+
+                  toolbar.addView(btnBack, new LinearLayout.LayoutParams(dp(32), dp(34)));
+                  toolbar.addView(btnForward, new LinearLayout.LayoutParams(dp(32), dp(34)));
+                  toolbar.addView(btnReload, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                  toolbar.addView(btnHome, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+                  LinearLayout.LayoutParams urlParams = new LinearLayout.LayoutParams(0, dp(32), 1f);
+                  urlParams.setMargins(dp(4), 0, dp(4), 0);
+                  toolbar.addView(urlInput, urlParams);
+
+                  toolbar.addView(btnToggleSize, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                  toolbar.addView(btnCloseBrowser, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+                  panel.addView(toolbar, new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      dp(44)
+                  ));
+
+                  browserWebView = new WebView(this);
+                  browserWebView.setBackgroundColor(Color.parseColor("#202124"));
+                  panel.addView(browserWebView, new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      0,
+                      1f
+                  ));
+
+                  LinearLayout volumeRow = new LinearLayout(this);
+                  volumeRow.setOrientation(LinearLayout.HORIZONTAL);
+                  volumeRow.setGravity(Gravity.CENTER_VERTICAL);
+                  volumeRow.setBackgroundColor(Color.parseColor("#181b20"));
+                  volumeRow.setPadding(dp(10), dp(4), dp(10), dp(4));
+
+                  TextView iconLabel = new TextView(this);
+                  iconLabel.setText("♪ Browser");
+                  iconLabel.setTextColor(Color.parseColor("#c7fa54"));
+                  iconLabel.setTextSize(11f);
+                  LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT,
+                      ViewGroup.LayoutParams.WRAP_CONTENT
+                  );
+                  iconParams.setMarginEnd(dp(8));
+                  volumeRow.addView(iconLabel, iconParams);
+
+                  browserVolumeBar = new SeekBar(this);
+                  browserVolumeBar.setMax(100);
+                  browserVolumeBar.setProgress(100);
+                  volumeRow.addView(browserVolumeBar, new LinearLayout.LayoutParams(
+                      0,
+                      ViewGroup.LayoutParams.WRAP_CONTENT,
+                      1f
+                  ));
+
+                  browserVolumeLabel = new TextView(this);
+                  browserVolumeLabel.setText("0.0 dB");
+                  browserVolumeLabel.setTextColor(Color.parseColor("#d0d7de"));
+                  browserVolumeLabel.setTextSize(11f);
+                  LinearLayout.LayoutParams valParams = new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT,
+                      ViewGroup.LayoutParams.WRAP_CONTENT
+                  );
+                  valParams.setMarginStart(dp(8));
+                  volumeRow.addView(browserVolumeLabel, valParams);
+
+                  panel.addView(volumeRow, new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      ViewGroup.LayoutParams.WRAP_CONTENT
+                  ));
+
+                  btnBack.setOnClickListener(v -> { if (browserWebView != null && browserWebView.canGoBack()) browserWebView.goBack(); });
+                  btnForward.setOnClickListener(v -> { if (browserWebView != null && browserWebView.canGoForward()) browserWebView.goForward(); });
+                  btnReload.setOnClickListener(v -> { if (browserWebView != null) browserWebView.reload(); });
+                  btnHome.setOnClickListener(v -> loadHomePage());
+                  btnToggleSize.setOnClickListener(v -> {
+                      isExpanded = !isExpanded;
+                      applySplitWeights(isExpanded ? 0.72f : DEFAULT_BROWSER_WEIGHT);
+                  });
+                  btnCloseBrowser.setOnClickListener(v -> setBrowserPanelVisible(false));
+
+                  urlInput.setOnEditorActionListener((v, actionId, event) -> {
+                      if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                          navigateUrl(urlInput.getText().toString().trim());
+                          return true;
+                      }
+                      return false;
+                  });
+
+                  browserVolumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override
+                      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                          float vol = Math.max(0f, Math.min(1f, progress / 100f));
+                          currentBrowserVolume = vol;
+                          updateBrowserVolumeDbText(progress);
+                          applyVolumeToWebMedia(vol);
+                          notifyMixerBrowserLevel(vol);
+                      }
+
+                      @Override
+                      public void onStartTrackingTouch(SeekBar seekBar) {}
+
+                      @Override
+                      public void onStopTrackingTouch(SeekBar seekBar) {}
+                  });
+
+                  return panel;
+              }
+
+              private Button makeNavButton(String label, float textSize) {
+                  Button btn = new Button(this);
+                  btn.setBackgroundColor(Color.TRANSPARENT);
+                  btn.setText(label);
+                  btn.setTextColor(Color.parseColor("#e8eaed"));
+                  btn.setTextSize(textSize);
+                  btn.setPadding(0, 0, 0, 0);
+                  return btn;
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              private void initBrowserWebView() {
+                  if (browserWebView == null) return;
                   WebSettings bSettings = browserWebView.getSettings();
                   bSettings.setJavaScriptEnabled(true);
                   bSettings.setDomStorageEnabled(true);
@@ -310,39 +381,6 @@ jobs:
                   });
                   browserWebView.setWebChromeClient(new WebChromeClient());
                   loadHomePage();
-
-                  Button btnBack = findViewById(R.id.btnBack);
-                  Button btnForward = findViewById(R.id.btnForward);
-                  Button btnReload = findViewById(R.id.btnReload);
-                  Button btnHome = findViewById(R.id.btnHome);
-                  Button btnToggleSize = findViewById(R.id.btnToggleSize);
-                  Button btnCloseBrowser = findViewById(R.id.btnCloseBrowser);
-
-                  if (btnBack != null) btnBack.setOnClickListener(v -> { if (browserWebView.canGoBack()) browserWebView.goBack(); });
-                  if (btnForward != null) btnForward.setOnClickListener(v -> { if (browserWebView.canGoForward()) browserWebView.goForward(); });
-                  if (btnReload != null) btnReload.setOnClickListener(v -> browserWebView.reload());
-                  if (btnHome != null) btnHome.setOnClickListener(v -> loadHomePage());
-
-                  if (btnToggleSize != null) {
-                      btnToggleSize.setOnClickListener(v -> {
-                          isExpanded = !isExpanded;
-                          applySplitWeights(isExpanded ? 0.72f : DEFAULT_BROWSER_WEIGHT);
-                      });
-                  }
-
-                  if (btnCloseBrowser != null) {
-                      btnCloseBrowser.setOnClickListener(v -> setBrowserPanelVisible(false));
-                  }
-
-                  if (urlInput != null) {
-                      urlInput.setOnEditorActionListener((v, actionId, event) -> {
-                          if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                              navigateUrl(urlInput.getText().toString().trim());
-                              return true;
-                          }
-                          return false;
-                      });
-                  }
               }
 
               private void applySplitWeights(float targetBrowserWeight) {
@@ -352,15 +390,19 @@ jobs:
                   float clamped = Math.max(0.15f, Math.min(0.80f, targetBrowserWeight));
                   currentBrowserWeight = clamped;
 
-                  LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
-                  bParams.height = 0;
-                  bParams.weight = clamped;
-                  browserPanel.setLayoutParams(bParams);
+                  if (browserPanel.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                      LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
+                      bParams.height = 0;
+                      bParams.weight = clamped;
+                      browserPanel.setLayoutParams(bParams);
+                  }
 
-                  LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
-                  mParams.height = 0;
-                  mParams.weight = 1f - clamped;
-                  mainWebViewContainer.setLayoutParams(mParams);
+                  if (mainWebViewContainer.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                      LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
+                      mParams.height = 0;
+                      mParams.weight = 1f - clamped;
+                      mainWebViewContainer.setLayoutParams(mParams);
+                  }
               }
 
               @SuppressLint("ClickableViewAccessibility")
@@ -409,81 +451,13 @@ jobs:
                   } else {
                       browserPanel.setVisibility(View.GONE);
                       if (splitDivider != null) splitDivider.setVisibility(View.GONE);
-                      LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
-                      mParams.height = 0;
-                      mParams.weight = 1f;
-                      mainWebViewContainer.setLayoutParams(mParams);
-                  }
-              }
-
-              private void setupBrowserVolumeBar() {
-                  if (browserPanel == null || browserWebView == null) return;
-
-                  ViewGroup parent = (ViewGroup) browserWebView.getParent();
-                  if (parent == null) return;
-
-                  LinearLayout volumeRow = new LinearLayout(this);
-                  volumeRow.setOrientation(LinearLayout.HORIZONTAL);
-                  volumeRow.setGravity(Gravity.CENTER_VERTICAL);
-                  volumeRow.setBackgroundColor(Color.parseColor("#181b20"));
-                  int padH = (int) (10 * getResources().getDisplayMetrics().density);
-                  int padV = (int) (4 * getResources().getDisplayMetrics().density);
-                  volumeRow.setPadding(padH, padV, padH, padV);
-
-                  TextView iconLabel = new TextView(this);
-                  iconLabel.setText("♪ Browser");
-                  iconLabel.setTextColor(Color.parseColor("#c7fa54"));
-                  iconLabel.setTextSize(11f);
-                  LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      ViewGroup.LayoutParams.WRAP_CONTENT
-                  );
-                  iconParams.setMarginEnd((int) (8 * getResources().getDisplayMetrics().density));
-                  volumeRow.addView(iconLabel, iconParams);
-
-                  browserVolumeBar = new SeekBar(this);
-                  browserVolumeBar.setMax(100);
-                  browserVolumeBar.setProgress(100);
-                  LinearLayout.LayoutParams seekParams = new LinearLayout.LayoutParams(
-                      0,
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      1f
-                  );
-                  volumeRow.addView(browserVolumeBar, seekParams);
-
-                  browserVolumeLabel = new TextView(this);
-                  browserVolumeLabel.setText("0.0 dB");
-                  browserVolumeLabel.setTextColor(Color.parseColor("#d0d7de"));
-                  browserVolumeLabel.setTextSize(11f);
-                  LinearLayout.LayoutParams valParams = new LinearLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      ViewGroup.LayoutParams.WRAP_CONTENT
-                  );
-                  valParams.setMarginStart((int) (8 * getResources().getDisplayMetrics().density));
-                  volumeRow.addView(browserVolumeLabel, valParams);
-
-                  int webIndex = parent.indexOfChild(browserWebView);
-                  parent.addView(volumeRow, webIndex + 1, new LinearLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.WRAP_CONTENT
-                  ));
-
-                  browserVolumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                      @Override
-                      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                          float vol = Math.max(0f, Math.min(1f, progress / 100f));
-                          currentBrowserVolume = vol;
-                          updateBrowserVolumeDbText(progress);
-                          applyVolumeToWebMedia(vol);
-                          notifyMixerBrowserLevel(vol);
+                      if (mainWebViewContainer.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                          LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
+                          mParams.height = 0;
+                          mParams.weight = 1f;
+                          mainWebViewContainer.setLayoutParams(mParams);
                       }
-
-                      @Override
-                      public void onStartTrackingTouch(SeekBar seekBar) {}
-
-                      @Override
-                      public void onStopTrackingTouch(SeekBar seekBar) {}
-                  });
+                  }
               }
 
               private void updateBrowserVolumeDbText(int progress) {
@@ -502,7 +476,7 @@ jobs:
                       "var els = document.querySelectorAll('video, audio');" +
                       "for (var i = 0; i < els.length; i++) {" +
                       "  els[i].muted = false;" +
-                      "  els[i].volume = " + safeVolume + ";" +
+                      "  els[i].volume = 1.0;" +
                       "}" +
                       "})();";
                   browserWebView.evaluateJavascript(js, null);
@@ -520,63 +494,98 @@ jobs:
               private void injectBrowserAudioHook(WebView view) {
                   if (view == null) return;
                   String hookJs = "(function() {" +
-                      "if (window.__sigitalllAudioHooked) return;" +
-                      "window.__sigitalllAudioHooked = true;" +
                       "var AudioCtx = window.AudioContext || window.webkitAudioContext;" +
-                      "var ctx = null;" +
-                      "var hooked = new WeakSet();" +
+                      "if (!AudioCtx) return;" +
+                      "if (!window.__sigitalllCtx) window.__sigitalllCtx = new AudioCtx();" +
+                      "var ctx = window.__sigitalllCtx;" +
+                      "if (!window.__sigitalllSilentSink) {" +
+                      "  var g = ctx.createGain();" +
+                      "  g.gain.value = 0;" +
+                      "  g.connect(ctx.destination);" +
+                      "  window.__sigitalllSilentSink = g;" +
+                      "}" +
+                      "if (!window.__sigitalllHookedMap) window.__sigitalllHookedMap = new WeakMap();" +
+                      "var hookedMap = window.__sigitalllHookedMap;" +
                       "function bytesToBase64(bytes) {" +
                       "  var bin = '';" +
-                      "  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);" +
+                      "  var chunk = 0x8000;" +
+                      "  for (var i = 0; i < bytes.length; i += chunk) {" +
+                      "    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));" +
+                      "  }" +
                       "  return btoa(bin);" +
                       "}" +
                       "function attachMedia(el) {" +
-                      "  if (!el || hooked.has(el) || !AudioCtx) return;" +
+                      "  if (!el) return;" +
+                      "  el.muted = false;" +
+                      "  el.volume = 1.0;" +
+                      "  var srcKey = el.currentSrc || el.src || 'default';" +
+                      "  var existing = hookedMap.get(el);" +
+                      "  if (existing && existing.srcKey === srcKey) return;" +
                       "  try {" +
-                      "    if (!ctx) ctx = new AudioCtx();" +
                       "    if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
-                      "    var src = ctx.createMediaElementSource(el);" +
-                      "    var proc = ctx.createScriptProcessor(2048, 2, 2);" +
-                      "    src.connect(proc);" +
-                      "    proc.connect(ctx.destination);" +
-                      "    proc.onaudioprocess = function(ev) {" +
-                      "      if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserPcm !== 'function') return;" +
-                      "      var l = ev.inputBuffer.getChannelData(0);" +
-                      "      var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
-                      "      var len = l.length;" +
-                      "      var pcm = new Int16Array(len * 2);" +
-                      "      for (var i = 0; i < len; i++) {" +
-                      "        var sl = Math.max(-1, Math.min(1, l[i]));" +
-                      "        var sr = Math.max(-1, Math.min(1, r[i]));" +
-                      "        pcm[i * 2] = sl < 0 ? sl * 0x8000 : sl * 0x7FFF;" +
-                      "        pcm[i * 2 + 1] = sr < 0 ? sr * 0x8000 : sr * 0x7FFF;" +
-                      "      }" +
-                      "      var b64 = bytesToBase64(new Uint8Array(pcm.buffer));" +
-                      "      window.AndroidBridge.forwardBrowserPcm(b64, Math.round(ctx.sampleRate), 2);" +
-                      "    };" +
-                      "    hooked.add(el);" +
+                      "    var src = existing ? existing.src : ctx.createMediaElementSource(el);" +
+                      "    if (!existing) {" +
+                      "      var proc = ctx.createScriptProcessor(4096, 2, 2);" +
+                      "      src.connect(proc);" +
+                      "      proc.connect(window.__sigitalllSilentSink);" +
+                      "      proc.onaudioprocess = function(ev) {" +
+                      "        if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserPcm !== 'function') return;" +
+                      "        var l = ev.inputBuffer.getChannelData(0);" +
+                      "        var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
+                      "        var len = l.length;" +
+                      "        var pcm = new Int16Array(len * 2);" +
+                      "        var hasSignal = false;" +
+                      "        for (var i = 0; i < len; i++) {" +
+                      "          var sl = l[i];" +
+                      "          var sr = r[i];" +
+                      "          if (!hasSignal && (sl > 0.0001 || sl < -0.0001 || sr > 0.0001 || sr < -0.0001)) hasSignal = true;" +
+                      "          sl = sl > 1 ? 1 : (sl < -1 ? -1 : sl);" +
+                      "          sr = sr > 1 ? 1 : (sr < -1 ? -1 : sr);" +
+                      "          pcm[i * 2] = sl < 0 ? sl * 0x8000 : sl * 0x7FFF;" +
+                      "          pcm[i * 2 + 1] = sr < 0 ? sr * 0x8000 : sr * 0x7FFF;" +
+                      "        }" +
+                      "        if (!hasSignal) return;" +
+                      "        var b64 = bytesToBase64(new Uint8Array(pcm.buffer));" +
+                      "        window.AndroidBridge.forwardBrowserPcm(b64, Math.round(ctx.sampleRate), 2);" +
+                      "      };" +
+                      "    }" +
+                      "    hookedMap.set(el, { src: src, srcKey: srcKey });" +
                       "  } catch (e) {}" +
                       "}" +
-                      "document.addEventListener('play', function(e) {" +
-                      "  if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
-                      "    attachMedia(e.target);" +
-                      "  }" +
-                      "}, true);" +
-                      "setInterval(function() {" +
+                      "function scanAllMedia() {" +
                       "  var els = document.querySelectorAll('video, audio');" +
-                      "  for (var i = 0; i < els.length; i++) attachMedia(els[i]);" +
-                      "}, 1500);" +
+                      "  for (var i = 0; i < els.length; i++) {" +
+                      "    els[i].muted = false;" +
+                      "    if (!els[i].paused) attachMedia(els[i]);" +
+                      "  }" +
+                      "}" +
+                      "if (!window.__sigitalllListenersBound) {" +
+                      "  window.__sigitalllListenersBound = true;" +
+                      "  document.addEventListener('play', function(e) {" +
+                      "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
+                      "      attachMedia(e.target);" +
+                      "    }" +
+                      "  }, true);" +
+                      "  document.addEventListener('loadedmetadata', function(e) {" +
+                      "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
+                      "      attachMedia(e.target);" +
+                      "    }" +
+                      "  }, true);" +
+                      "  setInterval(scanAllMedia, 2500);" +
+                      "}" +
+                      "scanAllMedia();" +
                       "})();";
                   view.evaluateJavascript(hookJs, null);
               }
 
               private void loadHomePage() {
+                  if (browserWebView == null) return;
                   if (urlInput != null) urlInput.setText("");
                   browserWebView.loadDataWithBaseURL("https://home.local", HOME_HTML, "text/html", "UTF-8", null);
               }
 
               private void navigateUrl(String query) {
-                  if (query == null || query.isEmpty()) return;
+                  if (browserWebView == null || query == null || query.isEmpty()) return;
                   try {
                       if (query.startsWith("http://") || query.startsWith("https://")) {
                           browserWebView.loadUrl(query);
@@ -637,7 +646,7 @@ jobs:
 
               @Override
               public void onBackPressed() {
-                  if (browserPanel.getVisibility() == View.VISIBLE && browserWebView.canGoBack()) {
+                  if (browserPanel != null && browserWebView != null && browserPanel.getVisibility() == View.VISIBLE && browserWebView.canGoBack()) {
                       browserWebView.goBack();
                   } else {
                       super.onBackPressed();
@@ -652,7 +661,7 @@ jobs:
               sed -i "s|<application|    <uses-permission android:name=\"$perm\" />\n    <application|" "$MANIFEST"
             fi
           done
-          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
+          sed -i 's/<application/<application android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:largeHeap="true"/' "$MANIFEST"
 
       - name: Build Debug APK
         run: |
