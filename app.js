@@ -40,7 +40,7 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.10;
+  const browserPcmJitterTarget = 0.12;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -772,7 +772,7 @@
 
       const now = context.currentTime;
 
-      // Izinkan sedikit buffer cadangan hingga 900ms agar paket yang telat tidak terbuang
+      // Buang hanya jika antrean sudah melebihi 900ms ke depan agar tidak menumpuk berlebihan
       if (browserPcmActive && browserPcmNextTime > now + 0.90) {
         return false;
       }
@@ -805,11 +805,10 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      // Jaga kontinuitas waktu agar jeda tidak menumpuk lalu melompat
       if (!browserPcmActive || browserPcmNextTime < now) {
         browserPcmNextTime = now + browserPcmJitterTarget;
-      } else if (browserPcmNextTime < now + 0.02) {
-        browserPcmNextTime = now + 0.02;
+      } else if (browserPcmNextTime < now + 0.025) {
+        browserPcmNextTime = now + 0.025;
       }
 
       source.start(browserPcmNextTime);
