@@ -125,7 +125,7 @@ public class MainActivity extends BridgeActivity {
             splitDivider = buildWhiteSplitDivider();
             splitRoot.addView(splitDivider, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(14)
+                dp(10)
             ));
 
             mainWebViewContainer = new FrameLayout(this);
@@ -168,15 +168,15 @@ public class MainActivity extends BridgeActivity {
         divider.setFocusable(true);
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#1f2329"));
+        bg.setColor(Color.parseColor("#16191e"));
 
         GradientDrawable pill = new GradientDrawable();
-        pill.setColor(Color.WHITE);
+        pill.setColor(Color.parseColor("#e8eaed"));
         pill.setCornerRadius(dp(99));
 
         LayerDrawable layers = new LayerDrawable(new android.graphics.drawable.Drawable[]{bg, pill});
         layers.setLayerGravity(1, Gravity.CENTER);
-        layers.setLayerSize(1, dp(48), dp(4));
+        layers.setLayerSize(1, dp(30), dp(3));
         divider.setBackground(layers);
         return divider;
     }
@@ -581,7 +581,7 @@ public class MainActivity extends BridgeActivity {
             "    if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
             "    var src = existing ? existing.src : ctx.createMediaElementSource(el);" +
             "    if (!existing) {" +
-            "      var proc = ctx.createScriptProcessor(4096, 2, 2);" +
+            "      var proc = ctx.createScriptProcessor(8192, 2, 2);" +
             "      src.connect(proc);" +
             "      proc.connect(window.__sigitalllSilentSink);" +
             "      proc.onaudioprocess = function(ev) {" +
