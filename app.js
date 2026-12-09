@@ -40,6 +40,7 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
+  let browserPcmJitterTarget = 0.18;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -744,8 +745,6 @@
     }
   };
 
-  let browserPcmJitterTarget = 0.16; // Target antrean awal ~160ms untuk meredam jitter
-
   window.pushBrowserPcm = function(
     base64Audio,
     sampleRate = 48000,
@@ -778,8 +777,8 @@
 
       const now = context.currentTime;
 
-      // Jika antrean jauh di depan (>600ms), cegah penumpukan delay berlebih
-      if (browserPcmActive && browserPcmNextTime > now + 0.6) {
+      // Cegah penumpukan delay berlebih (>650ms)
+      if (browserPcmActive && browserPcmNextTime > now + 0.65) {
         return false;
       }
 
@@ -818,7 +817,7 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      // Jika antrean kosong atau tertinggal di belakang waktu audio saat ini, isi ulang jitter buffer
+      // Isi ulang jitter buffer saat antrean kosong atau tertinggal
       if (!browserPcmActive || browserPcmNextTime <= now + 0.01) {
         browserPcmNextTime = now + browserPcmJitterTarget;
       }
@@ -843,6 +842,27 @@
       console.error('Browser PCM error:', error);
       return false;
     }
+  };
+
+  window.stopBrowserPcm = function() {
+    browserPcmSources.forEach(source => {
+      try {
+        source.stop();
+        source.disconnect();
+      } catch (_) {}
+    });
+
+    browserPcmSources = [];
+    browserPcmNextTime = 0;
+    browserPcmActive = false;
+
+    const note = $('#youtubeNote');
+    if (note) {
+      note.textContent = 'Putar video di browser untuk masuk ke Channel 3.';
+      note.style.color = '';
+    }
+
+    return true;
   };
 
   // --------------------------------------------------
