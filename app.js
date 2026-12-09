@@ -746,34 +746,26 @@
     }
   };
 
-  window.pushBrowserPcm = function(
+  window.pushBrowserPcm = async function(
     pcmData,
     sampleRate = 48000,
     channelCount = 1
   ) {
     if (!context || context.state === 'closed') {
-      startAudio().catch(() => {});
-      return false;
+      await startAudio().catch(() => {});
     }
 
-    if (context.state === 'suspended') {
-      context.resume().catch(() => {});
+    if (context && context.state === 'suspended') {
+      await context.resume().catch(() => {});
     }
 
-    if (!browserInputGain || !pcmData) {
+    if (!context || context.state !== 'running' || !browserInputGain || !pcmData) {
       return false;
     }
 
     try {
       const rate = Number(sampleRate);
       if (!Number.isFinite(rate) || rate < 8000 || rate > 192000) {
-        return false;
-      }
-
-      const now = context.currentTime;
-
-      // Buang hanya jika antrean sudah melebihi 900ms ke depan agar tidak menumpuk berlebihan
-      if (browserPcmActive && browserPcmNextTime > now + 0.90) {
         return false;
       }
 
@@ -784,6 +776,13 @@
           : null;
 
       if (!samples || samples.length <= 0) {
+        return false;
+      }
+
+      const now = context.currentTime;
+
+      // Buang hanya jika antrean sudah menumpuk lebih dari 1.2 detik ke depan
+      if (browserPcmActive && browserPcmNextTime > now + 1.2) {
         return false;
       }
 
@@ -807,8 +806,8 @@
 
       if (!browserPcmActive || browserPcmNextTime < now) {
         browserPcmNextTime = now + browserPcmJitterTarget;
-      } else if (browserPcmNextTime < now + 0.025) {
-        browserPcmNextTime = now + 0.025;
+      } else if (browserPcmNextTime < now + 0.02) {
+        browserPcmNextTime = now + 0.02;
       }
 
       source.start(browserPcmNextTime);
@@ -853,6 +852,7 @@
 
     return true;
   };
+
 
   // --------------------------------------------------
   // CHANNEL & MASTER METERS
