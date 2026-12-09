@@ -744,6 +744,8 @@
     }
   };
 
+  let browserPcmJitterTarget = 0.16; // Target antrean awal ~160ms untuk meredam jitter
+
   window.pushBrowserPcm = function(
     base64Audio,
     sampleRate = 48000,
@@ -775,7 +777,9 @@
       }
 
       const now = context.currentTime;
-      if (browserPcmActive && browserPcmNextTime > now + 0.25) {
+
+      // Jika antrean jauh di depan (>600ms), cegah penumpukan delay berlebih
+      if (browserPcmActive && browserPcmNextTime > now + 0.6) {
         return false;
       }
 
@@ -814,8 +818,9 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      if (!browserPcmActive || browserPcmNextTime < now + 0.005) {
-        browserPcmNextTime = now + 0.08;
+      // Jika antrean kosong atau tertinggal di belakang waktu audio saat ini, isi ulang jitter buffer
+      if (!browserPcmActive || browserPcmNextTime <= now + 0.01) {
+        browserPcmNextTime = now + browserPcmJitterTarget;
       }
 
       source.start(browserPcmNextTime);
@@ -838,27 +843,6 @@
       console.error('Browser PCM error:', error);
       return false;
     }
-  };
-
-  window.stopBrowserPcm = function() {
-    browserPcmSources.forEach(source => {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch (_) {}
-    });
-
-    browserPcmSources = [];
-    browserPcmNextTime = 0;
-    browserPcmActive = false;
-
-    const note = $('#youtubeNote');
-    if (note) {
-      note.textContent = 'Putar video di browser untuk masuk ke Channel 3.';
-      note.style.color = '';
-    }
-
-    return true;
   };
 
   // --------------------------------------------------
@@ -1507,84 +1491,6 @@
   }
   $$('[data-pan]').forEach(input => updatePan(input));
   $$('[data-fx]').forEach(input => applyEffect(input));
-
-  // --------------------------------------------------
-  // DYNAMIC CONSOLE HEIGHT VIA GARIS SERET PUTIH
-  // --------------------------------------------------
-
-  const consoleElement = $('.console');
-  const dragHandle = $('#consoleDragHandle');
-  const faderBoxes = $$('.fader-with-meter');
-
-  let currentScaleHeight = 100;
-  let dragPointerId = null;
-  let dragLastY = 0;
-  let dragHeightVh = 100;
-
-  function applyConsoleScale(nextVh) {
-    if (!consoleElement) return;
-
-    const minVh = 60;
-    const maxVh = 85;
-    const clampedVh = Math.max(minVh, Math.min(maxVh, nextVh));
-
-    currentScaleHeight = clampedVh;
-    dragHeightVh = clampedVh;
-
-    consoleElement.style.flex = '0 0 auto';
-    consoleElement.style.height = `${clampedVh}vh`;
-
-    // Batasi tinggi fader agar space tengah tidak memanjang & channel tetap kokoh
-    const faderHeightPx = Math.max(190, Math.min(260, Math.round((clampedVh / 200) * 210)));
-    faderBoxes.forEach(box => {
-      box.style.height = `${faderHeightPx}px`;
-    });
-
-    document.body.style.overflowY = clampedVh > 96 ? 'auto' : 'hidden';
-  }
-
-
-  if (dragHandle && consoleElement) {
-    dragHandle.addEventListener('pointerdown', e => {
-      dragPointerId = e.pointerId;
-      dragLastY = e.clientY;
-      const vh = Math.max(1, window.innerHeight);
-      dragHeightVh = consoleElement.getBoundingClientRect().height
-        ? (consoleElement.getBoundingClientRect().height / vh) * 100
-        : currentScaleHeight;
-
-      dragHandle.classList.add('dragging');
-      e.preventDefault();
-      try {
-        dragHandle.setPointerCapture?.(e.pointerId);
-      } catch (_) {}
-    });
-
-    dragHandle.addEventListener('pointermove', e => {
-      if (dragPointerId !== e.pointerId) return;
-      const dy = dragLastY - e.clientY;
-      dragLastY = e.clientY;
-      const vh = Math.max(1, window.innerHeight);
-      const deltaVh = (dy / vh) * 100 * 1.2;
-      applyConsoleScale(dragHeightVh + deltaVh);
-    });
-
-    const endHandleDrag = e => {
-      if (dragPointerId !== e.pointerId) return;
-      dragPointerId = null;
-      dragHandle.classList.remove('dragging');
-      try {
-        dragHandle.releasePointerCapture?.(e.pointerId);
-      } catch (_) {}
-    };
-
-    dragHandle.addEventListener('pointerup', endHandleDrag);
-    dragHandle.addEventListener('pointercancel', endHandleDrag);
-
-    dragHandle.addEventListener('dblclick', () => {
-      applyConsoleScale(100);
-    });
-  }
 
   // --------------------------------------------------
   // VISIBILITY & CLEANUP
