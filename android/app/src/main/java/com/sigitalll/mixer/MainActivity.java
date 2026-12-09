@@ -581,7 +581,7 @@ public class MainActivity extends BridgeActivity {
             "    if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
             "    var src = existing ? existing.src : ctx.createMediaElementSource(el);" +
             "    if (!existing) {" +
-            "      var proc = ctx.createScriptProcessor(8192, 2, 2);" +
+            "      var proc = ctx.createScriptProcessor(16384, 2, 2);" +
             "      src.connect(proc);" +
             "      proc.connect(window.__sigitalllSilentSink);" +
             "      proc.onaudioprocess = function(ev) {" +
