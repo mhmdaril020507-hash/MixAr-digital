@@ -781,7 +781,6 @@
 
       const now = context.currentTime;
 
-      // Buang hanya jika antrean sudah menumpuk lebih dari 1.2 detik ke depan
       if (browserPcmActive && browserPcmNextTime > now + 1.2) {
         return false;
       }
@@ -852,7 +851,6 @@
 
     return true;
   };
-
 
   // --------------------------------------------------
   // CHANNEL & MASTER METERS
