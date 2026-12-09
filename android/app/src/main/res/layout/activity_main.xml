@@ -122,6 +122,16 @@
             android:background="#202124" />
     </LinearLayout>
 
+    <!-- GARIS SERET PUTIH DI ANTARA BROWSER DAN MIXER -->
+    <View
+        android:id="@+id/splitDivider"
+        android:layout_width="match_parent"
+        android:layout_height="14dp"
+        android:background="#2a2e35"
+        android:clickable="true"
+        android:focusable="true"
+        android:contentDescription="Geser untuk mengatur tinggi browser dan mixer" />
+
     <!-- PANEL BAWAH: CONTAINER CAPACITOR (MIXER) -->
     <LinearLayout
         android:id="@+id/mainWebViewContainer"
