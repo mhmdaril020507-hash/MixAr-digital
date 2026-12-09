@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -37,14 +38,20 @@ import java.util.Locale;
 public class MainActivity extends BridgeActivity {
 
     private static final String TAG = "MixerAudio";
+    private static final float DEFAULT_BROWSER_WEIGHT = 0.48f;
 
     private WebView browserWebView;
     private LinearLayout browserPanel;
+    private View splitDivider;
+    private View mainWebViewContainer;
     private EditText urlInput;
     private SeekBar browserVolumeBar;
     private TextView browserVolumeLabel;
     private boolean isExpanded = false;
     private float currentBrowserVolume = 1.0f;
+    private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
+    private float lastSplitRawY = 0f;
+    private long lastDividerTapTime = 0L;
 
     private AudioManager audioManager;
     private AudioDeviceCallback audioDeviceCallback;
@@ -68,148 +75,230 @@ public class MainActivity extends BridgeActivity {
         "<a class='card' href='https://id.m.wikipedia.org'><b>W</b><span>Wikipedia</span></a>" +
         "</div></body></html>";
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar);
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
 
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        browserPanel = findViewById(R.id.browserPanel);
-        urlInput = findViewById(R.id.urlInput);
-        browserWebView = findViewById(R.id.browserWebView);
+        try {
+            setContentView(R.layout.activity_main);
 
-        setupBrowserVolumeBar();
-        setupAudioDeviceListeners();
+            audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            browserPanel = findViewById(R.id.browserPanel);
+            splitDivider = findViewById(R.id.splitDivider);
+            mainWebViewContainer = findViewById(R.id.mainWebViewContainer);
+            urlInput = findViewById(R.id.urlInput);
+            browserWebView = findViewById(R.id.browserWebView);
 
-        WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
-        if (capWebView != null) {
-            if (capWebView.getParent() instanceof ViewGroup) {
-                ((ViewGroup) capWebView.getParent()).removeView(capWebView);
-            }
-            LinearLayout mainContainer = findViewById(R.id.mainWebViewContainer);
-            if (mainContainer != null) {
-                mainContainer.addView(capWebView, new LinearLayout.LayoutParams(
+            setupBrowserVolumeBar();
+            setupSplitDivider();
+            setupAudioDeviceListeners();
+
+            WebView capWebView = this.bridge != null ? this.bridge.getWebView() : null;
+            if (capWebView != null && mainWebViewContainer instanceof LinearLayout) {
+                if (capWebView.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) capWebView.getParent()).removeView(capWebView);
+                }
+                ((LinearLayout) mainWebViewContainer).addView(capWebView, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 ));
+                capWebView.addJavascriptInterface(this, "AndroidBridge");
             }
-            capWebView.addJavascriptInterface(this, "AndroidBridge");
+
+            if (browserWebView != null) {
+                WebSettings bSettings = browserWebView.getSettings();
+                bSettings.setJavaScriptEnabled(true);
+                bSettings.setDomStorageEnabled(true);
+                bSettings.setMediaPlaybackRequiresUserGesture(false);
+                bSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+
+                browserWebView.addJavascriptInterface(this, "AndroidBridge");
+
+                browserWebView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                        view.loadUrl(url);
+                        return true;
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                        if (urlInput == null) return;
+                        if (url != null && !url.startsWith("data:") && !url.equals("about:blank")) {
+                            urlInput.setText(url);
+                        } else {
+                            urlInput.setText("");
+                        }
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        super.onPageFinished(view, url);
+                        applyVolumeToWebMedia(currentBrowserVolume);
+                        injectBrowserAudioHook(view);
+                    }
+                });
+                browserWebView.setWebChromeClient(new WebChromeClient());
+                loadHomePage();
+            }
+
+            Button btnBack = findViewById(R.id.btnBack);
+            Button btnForward = findViewById(R.id.btnForward);
+            Button btnReload = findViewById(R.id.btnReload);
+            Button btnHome = findViewById(R.id.btnHome);
+            Button btnToggleSize = findViewById(R.id.btnToggleSize);
+            Button btnCloseBrowser = findViewById(R.id.btnCloseBrowser);
+
+            if (btnBack != null && browserWebView != null) {
+                btnBack.setOnClickListener(v -> { if (browserWebView.canGoBack()) browserWebView.goBack(); });
+            }
+            if (btnForward != null && browserWebView != null) {
+                btnForward.setOnClickListener(v -> { if (browserWebView.canGoForward()) browserWebView.goForward(); });
+            }
+            if (btnReload != null && browserWebView != null) {
+                btnReload.setOnClickListener(v -> browserWebView.reload());
+            }
+            if (btnHome != null) {
+                btnHome.setOnClickListener(v -> loadHomePage());
+            }
+            if (btnToggleSize != null) {
+                btnToggleSize.setOnClickListener(v -> {
+                    isExpanded = !isExpanded;
+                    applySplitWeights(isExpanded ? 0.72f : DEFAULT_BROWSER_WEIGHT);
+                });
+            }
+            if (btnCloseBrowser != null) {
+                btnCloseBrowser.setOnClickListener(v -> setBrowserPanelVisible(false));
+            }
+
+            if (urlInput != null) {
+                urlInput.setOnEditorActionListener((v, actionId, event) -> {
+                    if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                        navigateUrl(urlInput.getText().toString().trim());
+                        return true;
+                    }
+                    return false;
+                });
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Gagal inisialisasi MainActivity", e);
+        }
+    }
+
+    private void applySplitWeights(float targetBrowserWeight) {
+        if (browserPanel == null || mainWebViewContainer == null) return;
+        if (browserPanel.getVisibility() != View.VISIBLE) return;
+
+        float clamped = Math.max(0.15f, Math.min(0.80f, targetBrowserWeight));
+        currentBrowserWeight = clamped;
+
+        if (browserPanel.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
+            bParams.height = 0;
+            bParams.weight = clamped;
+            browserPanel.setLayoutParams(bParams);
         }
 
-        WebSettings bSettings = browserWebView.getSettings();
-        bSettings.setJavaScriptEnabled(true);
-        bSettings.setDomStorageEnabled(true);
-        bSettings.setMediaPlaybackRequiresUserGesture(false);
-        bSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        bSettings.setUserAgentString("Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
-
-        browserWebView.addJavascriptInterface(this, "AndroidBridge");
-
-        browserWebView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                view.loadUrl(url);
-                return true;
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                if (urlInput == null) return;
-                if (url != null && !url.startsWith("data:") && !url.equals("about:blank")) {
-                    urlInput.setText(url);
-                } else {
-                    urlInput.setText("");
-                }
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                applyVolumeToWebMedia(currentBrowserVolume);
-                injectBrowserAudioHook(view);
-            }
-        });
-        browserWebView.setWebChromeClient(new WebChromeClient());
-        loadHomePage();
-
-        Button btnBack = findViewById(R.id.btnBack);
-        Button btnForward = findViewById(R.id.btnForward);
-        Button btnReload = findViewById(R.id.btnReload);
-        Button btnHome = findViewById(R.id.btnHome);
-        Button btnToggleSize = findViewById(R.id.btnToggleSize);
-        Button btnCloseBrowser = findViewById(R.id.btnCloseBrowser);
-
-        if (btnBack != null) btnBack.setOnClickListener(v -> { if (browserWebView.canGoBack()) browserWebView.goBack(); });
-        if (btnForward != null) btnForward.setOnClickListener(v -> { if (browserWebView.canGoForward()) browserWebView.goForward(); });
-        if (btnReload != null) btnReload.setOnClickListener(v -> browserWebView.reload());
-        if (btnHome != null) btnHome.setOnClickListener(v -> loadHomePage());
-
-        if (btnToggleSize != null) {
-            btnToggleSize.setOnClickListener(v -> {
-                isExpanded = !isExpanded;
-                LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
-                View containerView = findViewById(R.id.mainWebViewContainer);
-                LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) containerView.getLayoutParams();
-                if (isExpanded) {
-                    bParams.weight = 0.72f;
-                    mParams.weight = 0.28f;
-                } else {
-                    bParams.weight = 0.48f;
-                    mParams.weight = 0.52f;
-                }
-                browserPanel.setLayoutParams(bParams);
-                containerView.setLayoutParams(mParams);
-            });
+        if (mainWebViewContainer.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
+            mParams.height = 0;
+            mParams.weight = 1f - clamped;
+            mainWebViewContainer.setLayoutParams(mParams);
         }
+    }
 
-        if (btnCloseBrowser != null) {
-            btnCloseBrowser.setOnClickListener(v -> browserPanel.setVisibility(View.GONE));
-        }
+    @SuppressLint("ClickableViewAccessibility")
+    private void setupSplitDivider() {
+        if (splitDivider == null || browserPanel == null || mainWebViewContainer == null) return;
 
-        if (urlInput != null) {
-            urlInput.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_GO || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                    navigateUrl(urlInput.getText().toString().trim());
+        splitDivider.setOnTouchListener((v, event) -> {
+            if (browserPanel.getVisibility() != View.VISIBLE) return false;
+            View parent = (View) v.getParent();
+            int parentHeight = parent != null ? parent.getHeight() : 0;
+            if (parentHeight <= 0) return false;
+
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                long now = System.currentTimeMillis();
+                if (now - lastDividerTapTime < 300L) {
+                    isExpanded = false;
+                    applySplitWeights(DEFAULT_BROWSER_WEIGHT);
+                    lastDividerTapTime = 0L;
                     return true;
                 }
-                return false;
-            });
+                lastDividerTapTime = now;
+                lastSplitRawY = event.getRawY();
+                v.setPressed(true);
+                return true;
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                float dy = event.getRawY() - lastSplitRawY;
+                lastSplitRawY = event.getRawY();
+                float deltaWeight = dy / (float) parentHeight;
+                applySplitWeights(currentBrowserWeight + deltaWeight);
+                return true;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                v.setPressed(false);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void setBrowserPanelVisible(boolean visible) {
+        if (browserPanel == null || mainWebViewContainer == null) return;
+        if (visible) {
+            browserPanel.setVisibility(View.VISIBLE);
+            if (splitDivider != null) splitDivider.setVisibility(View.VISIBLE);
+            applySplitWeights(currentBrowserWeight);
+        } else {
+            browserPanel.setVisibility(View.GONE);
+            if (splitDivider != null) splitDivider.setVisibility(View.GONE);
+            if (mainWebViewContainer.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
+                mParams.height = 0;
+                mParams.weight = 1f;
+                mainWebViewContainer.setLayoutParams(mParams);
+            }
         }
     }
 
     private void setupAudioDeviceListeners() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioManager != null) {
-            audioDeviceCallback = new AudioDeviceCallback() {
-                @Override
-                public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
-                    refreshMixerOutputRoute();
-                }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioManager != null) {
+                audioDeviceCallback = new AudioDeviceCallback() {
+                    @Override
+                    public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                        refreshMixerOutputRoute();
+                    }
 
+                    @Override
+                    public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                        refreshMixerOutputRoute();
+                    }
+                };
+                audioManager.registerAudioDeviceCallback(audioDeviceCallback, null);
+            }
+
+            usbReceiver = new BroadcastReceiver() {
                 @Override
-                public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                public void onReceive(Context context, Intent intent) {
                     refreshMixerOutputRoute();
                 }
             };
-            audioManager.registerAudioDeviceCallback(audioDeviceCallback, null);
-        }
 
-        usbReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                refreshMixerOutputRoute();
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+            filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+            filter.addAction(Intent.ACTION_HEADSET_PLUG);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(usbReceiver, filter);
             }
-        };
-
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
-        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        filter.addAction(Intent.ACTION_HEADSET_PLUG);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(usbReceiver, filter);
+        } catch (Exception e) {
+            Log.e(TAG, "Gagal mendaftarkan listener perangkat audio", e);
         }
     }
 
@@ -417,12 +506,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void loadHomePage() {
+        if (browserWebView == null) return;
         if (urlInput != null) urlInput.setText("");
         browserWebView.loadDataWithBaseURL("https://home.local", HOME_HTML, "text/html", "UTF-8", null);
     }
 
     private void navigateUrl(String query) {
-        if (query == null || query.isEmpty()) return;
+        if (browserWebView == null || query == null || query.isEmpty()) return;
         try {
             if (query.startsWith("http://") || query.startsWith("https://")) {
                 browserWebView.loadUrl(query);
@@ -440,7 +530,7 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public void openBrowser(String url) {
         runOnUiThread(() -> {
-            browserPanel.setVisibility(View.VISIBLE);
+            setBrowserPanelVisible(true);
             if (url != null && !url.isEmpty()) {
                 navigateUrl(url);
             }
@@ -450,7 +540,7 @@ public class MainActivity extends BridgeActivity {
 
     @JavascriptInterface
     public void closeBrowser() {
-        runOnUiThread(() -> browserPanel.setVisibility(View.GONE));
+        runOnUiThread(() -> setBrowserPanelVisible(false));
     }
 
     @JavascriptInterface
@@ -491,7 +581,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioManager != null && audioDeviceCallback != null) {
-            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
+            try {
+                audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
+            } catch (Exception ignored) {}
         }
         if (usbReceiver != null) {
             try {
@@ -503,7 +595,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onBackPressed() {
-        if (browserPanel.getVisibility() == View.VISIBLE && browserWebView.canGoBack()) {
+        if (browserPanel != null && browserWebView != null && browserPanel.getVisibility() == View.VISIBLE && browserWebView.canGoBack()) {
             browserWebView.goBack();
         } else {
             super.onBackPressed();
