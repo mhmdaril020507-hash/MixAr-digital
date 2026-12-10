@@ -41,7 +41,8 @@ body {
   padding: 0 12px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 8px;
   background: transparent;
 }
 
@@ -253,7 +254,7 @@ h1 span {
 .master-mini-meter {
   height: 26px;
   display: flex;
-  gap: 3px;
+  gap: 1px;
   align-items: flex-end;
   margin-left: auto;
 }
@@ -319,7 +320,6 @@ h1 span {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
-  flex: 1;
   min-height: 0;
   margin-bottom: 8px;
 }
@@ -394,40 +394,71 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* CHANNEL GRID & STRIPS                                                      */
+/* CHANNEL GRID & CONNECTED STRIPS                                            */
 /* ========================================================================== */
 .channel-grid {
   display: grid;
-  grid-template-columns: repeat(10, minmax(88px, 1fr));
+  grid-template-columns: repeat(11, minmax(88px, 1fr));
   align-items: stretch;
-  gap: 1px;
+  gap: 0;
   padding: 0;
-  background: transparent;
-  flex: 1;
+  background: #44444b;
   min-height: 0;
   overflow-x: auto;
-  overflow-y: auto;
+  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
 }
 
 .channel-strip {
-  min-width: 88px;
-  min-height: 410px;
+  min-width: 80px;
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 10px;
+  gap: 6px;
   padding: 4px 5px 0;
-  border-radius: 2px;
-  background: #44444b;
+  border-radius: 0;
+  background: transparent;
+  border: none;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: none;
+}
+
+.channel-strip:last-child {
+  border-right: none;
 }
 
 .channel-strip.master-strip {
-  border-left: 1px solid rgba(199, 250, 84, 0.35);
+  border-left: 10px solid rgba(250, 250, 250, 0.09);
   background: #44444b;
+}
+
+.card-insert,
+.card-sends,
+.card-bottom {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+.card-insert {
+  flex: 0 0 auto;
+}
+
+.card-sends {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card-bottom {
+  flex: 0 0 auto;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .channel-box-header {
@@ -443,6 +474,47 @@ h1 span {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #cfd7e0;
+}
+
+/* ========================================================================== */
+/* INSERT SLOTS                                                               */
+/* ========================================================================== */
+.insert-section {
+  flex-shrink: 0;
+}
+
+.insert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  margin-top: 4px;
+}
+
+.insert-slot {
+  width: 100%;
+  min-height: 20px;
+  padding: 2px 4px;
+  background: #2f3338;
+  border: 1px solid #596068;
+  border-radius: 3px;
+  color: #9aa2aa;
+  font: 600 7.5px var(--sans);
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.insert-slot:hover {
+  border-color: #7d96b8;
+  color: #dce4ee;
+}
+
+.insert-slot.active {
+  background: #3a424d;
+  border-color: #6b93c9;
+  color: #f3f6fa;
+  box-shadow: inset 0 0 0 0.5px rgba(107, 147, 201, 0.35);
 }
 
 /* ========================================================================== */
@@ -574,7 +646,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* VOICE FX KNOBS (MENURUN KE BAWAH)                                          */
+/* VOICE FX KNOBS                                                             */
 /* ========================================================================== */
 .fx-section {
   flex-shrink: 0;
@@ -873,7 +945,7 @@ h1 span {
 
 .master-routing {
   min-height: 38px;
-  margin-top: 1px;
+  margin-top: 4px;
   border: 1px solid var(--line);
   background: var(--panel-dark);
   border-radius: 3px;
@@ -948,28 +1020,44 @@ h1 span {
 /* ========================================================================== */
 .media-spacer,
 .media-spacer-channel {
-  flex: 0 0 6px;
-  height: 6px;
-  min-height: 3px;
-  max-height: 3px;
+  flex: 0 0 4px;
+  height: 4px;
+  min-height: 2px;
+  max-height: 4px;
 }
 
-.pan-box,
+.pan-box {
+  margin-top: 8px;
+  padding: 5px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(24, 27, 31, 0.25);
+  flex-shrink: 0;
+}
+
+.pan-box .pan-header {
+  margin-bottom: 3px;
+}
+
+.pan-box .pan-slider-wrap {
+  width: 100%;
+  height: 18px;
+}
+
 .master-strip .master-fader-area {
-  margin-top: auto;
   flex-shrink: 0;
 }
 
 .fader-with-meter {
   display: flex;
-  align-items: flex-end;
-  gap: 2px;
+  align-items: stretch;
+  gap: 0px;
   flex: 0 0 auto;
+  height: 210px;
   min-height: 190px;
-  max-height: 310px;
-  height: clamp(190px, 32vh, 310px);
-  padding: 6px 4px 5px;
-  border-radius: 1px;
+  max-height: 230px;
+  padding: 6px 0px 6px;
+  border-radius: 3px;
   background: #44444b;
   border: 1px solid #999;
   box-shadow: inset 0 0 0 rgba(0, 0, 0, 0.65);
@@ -1006,6 +1094,7 @@ h1 span {
   position: relative;
   width: 100%;
   min-height: 0;
+  padding-left: 24px;
   background-image: repeating-linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0.34) 0,
@@ -1013,15 +1102,36 @@ h1 span {
     transparent 1px,
     transparent calc((100% - 1px) / 10)
   );
-  background-size: 26px 100%;
-  background-position: center top;
+  background-size: 24px 100%;
+  background-position: calc(50% + 7px) top;
   background-repeat: no-repeat;
+}
+
+.fader-scale {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  right: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fader-scale span {
+  font: 6.5px var(--mono);
+  color: #dce2e8;
+  line-height: 1;
+  letter-spacing: -0.4px;
+  transform: translateY(-35%);
 }
 
 .fader-control::before {
   content: '';
   position: absolute;
-  left: 50%;
+  left: calc(50% + 7px);
   transform: translateX(-50%);
   top: 0;
   bottom: 0;
@@ -1035,7 +1145,7 @@ h1 span {
 .fader-control::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: calc(50% + 7px);
   transform: translateX(-50%);
   top: 12%;
   height: 24%;
@@ -1069,21 +1179,21 @@ h1 span {
   pointer-events: none;
   position: absolute;
   z-index: 3;
-  left: 50%;
-  top: calc((100 - var(--fader, 78)) * 1% - 16px);
+  left: calc(50% + 7px);
+  top: calc((100 - var(--fader, 100)) * 1% - 16px);
   transform: translateX(-50%);
-  width: 22px;
-  height: 34px;
+  width: 24px;
+  height: 37px;
   border-radius: 0;
   background:
     linear-gradient(
       180deg,
       transparent 0%,
-      transparent 47%,
-      #f2f4f5 47%,
+      transparent 50%,
+      #ffffff 55%,
       #ffffff 50%,
-      #cfd4d8 53%,
-      transparent 53%
+      #ffffff 50%,
+      transparent 50%
     ),
     repeating-linear-gradient(
       180deg,
@@ -1095,44 +1205,12 @@ h1 span {
   border-top: 1px solid #2b3036;
   border-bottom: 1px solid #0e1013;
   border-left: 1px solid #5c636c;
-  border-right: 1px solid #23272c;
+  border-right: 1px solid #5c636c;
   box-shadow:
     2px 4px 7px rgba(0, 0, 0, 0.7),
     1px 1px 2px rgba(0, 0, 0, 0.85),
     inset 0 2px 3px rgba(255, 255, 255, 0.24),
     inset 0 -3px 5px rgba(0, 0, 0, 0.8);
-}
-
-.fader-cap i {
-  position: absolute;
-  z-index: 2;
-  left: 2px;
-  right: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 1px;
-  background: #f0f4f8;
-  box-shadow: 0 0 2px rgba(255, 255, 255, 0.6);
-}
-
-.fader-scale {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(50% + 13px);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.fader-scale span {
-  font: 6.5px var(--mono);
-  color: #dce2e8;
-  line-height: 1;
-  letter-spacing: -0.4px;
-  transform: translateY(-35%);
 }
 
 .fader-scale span:first-child,
@@ -1146,7 +1224,7 @@ h1 span {
 }
 
 .meter-area {
-  width: 15px;
+  width: 20px;
   height: 100%;
   flex-shrink: 0;
   display: flex;
@@ -1159,18 +1237,20 @@ h1 span {
   width: 100%;
   height: 100%;
   display: flex;
-  gap: 1.5px;
+  gap: 0px;
+  background: #14171b;
 }
 
 .meter-track,
 .master-meter-track {
   position: relative;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
   background: #14171b;
-  border: 1px solid #2b3037;
+  border: 0;
   border-radius: 0;
   overflow: hidden;
-  height: 100%;
 }
 
 .meter-fill {
@@ -1179,19 +1259,42 @@ h1 span {
   left: 0;
   right: 0;
   height: 0;
-  background: linear-gradient(to top, #4dad1d 0%, #71cd29 62%, #c5e94b 83%, #ffad48 94%, #ff5b52 100%);
+  overflow: hidden;
+  background: transparent;
   transition: height 0.085s linear;
 }
 
-.master-meter-track .meter-fill {
-  background: linear-gradient(to top, #4dad1d 0%, #71d129 60%, #c5e94d 82%, #ffab44 94%, #ff5750 100%);
+.meter-fill::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 210px;
+  background: linear-gradient(
+    to top,
+    #4dad1d 0%,
+    #71cd29 65%,
+    #d6f455 72%,
+    #ffad48 86%,
+    #ff5b52 100%
+  );
+}
+
+.master-meter-track .meter-fill::before {
+  height: 210px;
+  background: linear-gradient(
+    to top,
+    #4dad1d 0%,
+    #71d129 60%,
+    #c5e94d 82%,
+    #ffab44 94%,
+    #ff5750 100%
+  );
 }
 
 .meter-ticks {
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(to top, transparent 0, transparent 11px, #14171b 10px, #14171b 1px);
-  pointer-events: none;
+  display: none;
 }
 
 .clip-light {
@@ -1199,8 +1302,9 @@ h1 span {
   top: 0;
   left: 0;
   right: 0;
-  height: 3.5px;
+  height: 8px;
   background: #3d362e;
+  z-index: 2;
 }
 
 .clip-light.clipping {
@@ -1209,7 +1313,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* PAN SLIDER HORIZONTAL (LETAKKAN DI ATAS FADER)                             */
+/* PAN SLIDER HORIZONTAL                                                      */
 /* ========================================================================== */
 .pan-header {
   display: flex;
@@ -1558,6 +1662,6 @@ dialog .dialog-note {
   }
 
   .channel-grid {
-    grid-template-columns: repeat(10, minmax(84px, 1fr));
+    grid-template-columns: repeat(11, minmax(84px, 1fr));
   }
 }
