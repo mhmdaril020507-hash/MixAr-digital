@@ -365,6 +365,7 @@ jobs:
 
                       @Override
                       public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                          pcmBridgeActive = false;
                           if (urlInput == null) return;
                           if (url != null && !url.startsWith("data:") && !url.equals("about:blank")) {
                               urlInput.setText(url);
