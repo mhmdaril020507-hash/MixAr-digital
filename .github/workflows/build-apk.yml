@@ -97,6 +97,7 @@ jobs:
               private SeekBar browserVolumeBar;
               private TextView browserVolumeLabel;
               private boolean isExpanded = false;
+              private boolean pcmBridgeActive = false;
               private float currentBrowserVolume = 1.0f;
               private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
               private float lastSplitRawY = 0f;
@@ -448,6 +449,7 @@ jobs:
                       browserPanel.setVisibility(View.VISIBLE);
                       if (splitDivider != null) splitDivider.setVisibility(View.VISIBLE);
                       applySplitWeights(currentBrowserWeight);
+                      applyVolumeToWebMedia(currentBrowserVolume);
                   } else {
                       browserPanel.setVisibility(View.GONE);
                       if (splitDivider != null) splitDivider.setVisibility(View.GONE);
@@ -472,11 +474,13 @@ jobs:
 
               private void applyVolumeToWebMedia(float safeVolume) {
                   if (browserWebView == null) return;
+                  float clamped = Math.max(0f, Math.min(1f, safeVolume));
+                  boolean shouldMute = pcmBridgeActive || clamped <= 0.001f;
                   String js = "(function() {" +
                       "var els = document.querySelectorAll('video, audio');" +
                       "for (var i = 0; i < els.length; i++) {" +
-                      "  els[i].muted = false;" +
-                      "  els[i].volume = 1.0;" +
+                      "  els[i].muted = " + (shouldMute ? "true" : "false") + ";" +
+                      "  els[i].volume = " + clamped + ";" +
                       "}" +
                       "})();";
                   browserWebView.evaluateJavascript(js, null);
@@ -516,8 +520,6 @@ jobs:
                       "}" +
                       "function attachMedia(el) {" +
                       "  if (!el) return;" +
-                      "  el.muted = false;" +
-                      "  el.volume = 1.0;" +
                       "  var srcKey = el.currentSrc || el.src || 'default';" +
                       "  var existing = hookedMap.get(el);" +
                       "  if (existing && existing.srcKey === srcKey) return;" +
@@ -555,7 +557,6 @@ jobs:
                       "function scanAllMedia() {" +
                       "  var els = document.querySelectorAll('video, audio');" +
                       "  for (var i = 0; i < els.length; i++) {" +
-                      "    els[i].muted = false;" +
                       "    if (!els[i].paused) attachMedia(els[i]);" +
                       "  }" +
                       "}" +
@@ -634,6 +635,10 @@ jobs:
               public void forwardBrowserPcm(String base64Audio, int sampleRate, int channels) {
                   if (base64Audio == null || base64Audio.isEmpty()) return;
                   runOnUiThread(() -> {
+                      if (!pcmBridgeActive) {
+                          pcmBridgeActive = true;
+                          applyVolumeToWebMedia(currentBrowserVolume);
+                      }
                       WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
                       if (mixerWebView == null) return;
                       String safeData = org.json.JSONObject.quote(base64Audio);
@@ -661,7 +666,9 @@ jobs:
               sed -i "s|<application|    <uses-permission android:name=\"$perm\" />\n    <application|" "$MANIFEST"
             fi
           done
-          sed -i 's/<application/<application android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:largeHeap="true"/' "$MANIFEST"
+          if ! grep -q 'android:usesCleartextTraffic=' "$MANIFEST"; then
+            sed -i 's/<application/<application android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:largeHeap="true"/' "$MANIFEST"
+          fi
 
       - name: Build Debug APK
         run: |
