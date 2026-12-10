@@ -792,6 +792,9 @@
     if (context.state === 'suspended') {
       await context.resume().catch(() => {});
     }
+    if (context && browserPcmActive) {
+      browserPcmNextTime = context.currentTime + browserPcmJitterTarget;
+    }
     reconnectChannelGraph();
     refreshChannelGains();
     masterOutputGain();
