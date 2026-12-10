@@ -1009,8 +1009,8 @@
   // --------------------------------------------------
 
   window.setBrowserSourceLevel = function(value01) {
-    const level = Math.max(0, Math.min(1, Number(value01)));
-    const safeLevel = Number.isFinite(level) ? level : 1.0;
+    const raw = Number(value01);
+    const safeLevel = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 1.0;
     browserSourceLevel = safeLevel;
 
     if (browserInputGain && context) {
@@ -1018,7 +1018,7 @@
       browserInputGain.gain.setTargetAtTime(
         safeLevel,
         context.currentTime,
-        0.002
+        0.015
       );
     }
   };
@@ -1137,7 +1137,6 @@
       browserPcmNextTime += audioBuffer.duration;
       browserPcmActive = true;
       browserPcmSources.push(source);
-
 
       source.onended = () => {
         try {
