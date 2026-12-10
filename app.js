@@ -42,7 +42,7 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.22;
+  const browserPcmJitterTarget = 0.14;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -1031,6 +1031,25 @@
     return new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
   }
 
+  function resampleChannelLinear(channelSamples, srcRate, dstRate) {
+    if (srcRate === dstRate || channelSamples.length === 0) {
+      return channelSamples;
+    }
+    const ratio = srcRate / dstRate;
+    const outLength = Math.max(1, Math.round(channelSamples.length / ratio));
+    const out = new Float32Array(outLength);
+
+    for (let i = 0; i < outLength; i++) {
+      const srcPos = i * ratio;
+      const idx0 = Math.floor(srcPos);
+      const idx1 = Math.min(channelSamples.length - 1, idx0 + 1);
+      const frac = srcPos - idx0;
+      out[i] = channelSamples[idx0] + (channelSamples[idx1] - channelSamples[idx0]) * frac;
+    }
+
+    return out;
+  }
+
   window.pushBrowserPcm = async function(
     pcmData,
     sampleRate = 48000,
@@ -1076,7 +1095,7 @@
       }
 
       const now = context.currentTime;
-      if (browserPcmActive && browserPcmNextTime > now + 1.5) {
+      if (browserPcmActive && browserPcmNextTime > now + 1.8) {
         return false;
       }
 
@@ -1086,23 +1105,31 @@
         note.style.color = '#c7fa54';
       }
 
-      const audioBuffer = context.createBuffer(chCount, frameCount, rate);
+      const targetRate = context.sampleRate;
+      const rawChannels = [];
       for (let ch = 0; ch < chCount; ch++) {
-        const out = audioBuffer.getChannelData(ch);
+        const raw = new Float32Array(frameCount);
         for (let i = 0; i < frameCount; i++) {
           const val = int16Samples[i * chCount + ch] || 0;
-          out[i] = val < 0 ? val / 32768 : val / 32767;
+          raw[i] = val < 0 ? val / 32768 : val / 32767;
         }
+        rawChannels.push(resampleChannelLinear(raw, rate, targetRate));
+      }
+
+      const outFrames = rawChannels[0].length;
+      const audioBuffer = context.createBuffer(chCount, outFrames, targetRate);
+      for (let ch = 0; ch < chCount; ch++) {
+        audioBuffer.getChannelData(ch).set(rawChannels[ch]);
       }
 
       const source = context.createBufferSource();
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      if (!browserPcmActive || browserPcmNextTime < now - 0.08) {
+      if (!browserPcmActive || browserPcmNextTime < now - 0.14) {
         browserPcmNextTime = now + browserPcmJitterTarget;
-      } else if (browserPcmNextTime < now + 0.025) {
-        browserPcmNextTime = now + 0.025;
+      } else if (browserPcmNextTime < now + 0.015) {
+        browserPcmNextTime = now + 0.015;
       }
 
       source.start(browserPcmNextTime);
@@ -1277,17 +1304,17 @@
   function updateDuckingEnvelope(micPeakLevel, dtSec) {
     if (!context) return;
 
-    const activeVoice = micPeakLevel > 18;
-    const targetDepth = activeVoice ? Math.min(0.65, ((micPeakLevel - 18) / 55) * 0.65 + 0.25) : 0;
+    const activeVoice = micPeakLevel > 42;
+    const targetDepth = activeVoice ? Math.min(0.32, ((micPeakLevel - 42) / 58) * 0.22 + 0.1) : 0;
 
-    const tc = activeVoice ? 0.035 : 0.35;
+    const tc = activeVoice ? 0.04 : 0.42;
     const alpha = 1 - Math.exp(-dtSec / tc);
     currentDuckDepth += (targetDepth - currentDuckDepth) * alpha;
     if (!activeVoice && currentDuckDepth < 0.002) {
       currentDuckDepth = 0;
     }
 
-    const targetGain = Math.max(0.28, 1 - currentDuckDepth);
+    const targetGain = Math.max(0.65, 1 - currentDuckDepth);
 
     for (const chNum of [3, 4]) {
       const ch = channels.get(chNum);
@@ -1296,7 +1323,7 @@
 
       const enabled = Boolean(ch.inserts.state?.duck);
       const finalGain = enabled ? targetGain : 1.0;
-      duckNode.gain.setTargetAtTime(finalGain, context.currentTime, 0.012);
+      duckNode.gain.setTargetAtTime(finalGain, context.currentTime, 0.015);
     }
   }
 
