@@ -54,9 +54,12 @@ jobs:
           cat << 'EOF' > android/app/src/main/java/com/sigitalll/mixer/MainActivity.java
           package com.sigitalll.mixer;
 
+          import android.Manifest;
           import android.annotation.SuppressLint;
+          import android.content.pm.PackageManager;
           import android.graphics.Bitmap;
           import android.graphics.Color;
+          import android.os.Build;
           import android.os.Bundle;
           import android.text.InputType;
           import android.util.Log;
@@ -67,6 +70,7 @@ jobs:
           import android.view.ViewGroup;
           import android.view.inputmethod.EditorInfo;
           import android.webkit.JavascriptInterface;
+          import android.webkit.PermissionRequest;
           import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
@@ -78,6 +82,7 @@ jobs:
           import android.widget.SeekBar;
           import android.widget.TextView;
 
+          import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
 
           import com.getcapacitor.BridgeActivity;
@@ -88,6 +93,7 @@ jobs:
 
               private static final String TAG = "MixerAudio";
               private static final float DEFAULT_BROWSER_WEIGHT = 0.48f;
+              private static final int REQ_AUDIO_PERMISSION = 1001;
 
               private WebView browserWebView;
               private LinearLayout browserPanel;
@@ -99,6 +105,7 @@ jobs:
               private boolean isExpanded = false;
               private boolean pcmBridgeActive = false;
               private float currentBrowserVolume = 1.0f;
+              private float lastNotifiedMixerVolume = -1f;
               private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
               private float lastSplitRawY = 0f;
               private long lastDividerTapTime = 0L;
@@ -193,8 +200,25 @@ jobs:
                   }
               }
 
+              private void ensureRecordAudioPermission() {
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                          != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(
+                          this,
+                          new String[]{Manifest.permission.RECORD_AUDIO},
+                          REQ_AUDIO_PERMISSION
+                      );
+                  }
+              }
+
               private int dp(int value) {
                   return Math.round(value * getResources().getDisplayMetrics().density);
+              }
+
+              private float computeSmoothGain(int progress) {
+                  if (progress <= 0) return 0f;
+                  float linearVol = Math.max(0f, Math.min(1f, progress / 100f));
+                  return (float) Math.pow(linearVol, 1.5);
               }
 
               private LinearLayout buildBrowserPanel() {
@@ -317,18 +341,24 @@ jobs:
                   browserVolumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                       @Override
                       public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                          float vol = Math.max(0f, Math.min(1f, progress / 100f));
-                          currentBrowserVolume = vol;
+                          float smoothGain = computeSmoothGain(progress);
+                          currentBrowserVolume = smoothGain;
                           updateBrowserVolumeDbText(progress);
-                          applyVolumeToWebMedia(vol);
-                          notifyMixerBrowserLevel(vol);
+                          if (!pcmBridgeActive) {
+                              applyVolumeToWebMedia(smoothGain);
+                          }
+                          notifyMixerBrowserLevel(smoothGain);
                       }
 
                       @Override
                       public void onStartTrackingTouch(SeekBar seekBar) {}
 
                       @Override
-                      public void onStopTrackingTouch(SeekBar seekBar) {}
+                      public void onStopTrackingTouch(SeekBar seekBar) {
+                          float smoothGain = computeSmoothGain(seekBar.getProgress());
+                          currentBrowserVolume = smoothGain;
+                          notifyMixerBrowserLevel(smoothGain);
+                      }
                   });
 
                   return panel;
@@ -381,7 +411,20 @@ jobs:
                           injectBrowserAudioHook(view);
                       }
                   });
-                  browserWebView.setWebChromeClient(new WebChromeClient());
+
+                  browserWebView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(final PermissionRequest request) {
+                          runOnUiThread(() -> {
+                              try {
+                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                                      request.grant(request.getResources());
+                                  }
+                              } catch (Exception ignored) {}
+                          });
+                      }
+                  });
+
                   loadHomePage();
               }
 
@@ -475,23 +518,27 @@ jobs:
 
               private void applyVolumeToWebMedia(float safeVolume) {
                   if (browserWebView == null) return;
-                  float clamped = Math.max(0f, Math.min(1f, safeVolume));
-                  boolean shouldMute = pcmBridgeActive || clamped <= 0.001f;
+                  float clampedVol = Math.max(0f, Math.min(1f, safeVolume));
+                  boolean shouldMute = pcmBridgeActive || clampedVol <= 0.001f;
                   String js = "(function() {" +
                       "var els = document.querySelectorAll('video, audio');" +
                       "for (var i = 0; i < els.length; i++) {" +
                       "  els[i].muted = " + (shouldMute ? "true" : "false") + ";" +
-                      "  els[i].volume = " + clamped + ";" +
+                      "  els[i].volume = " + clampedVol + ";" +
                       "}" +
                       "})();";
                   browserWebView.evaluateJavascript(js, null);
               }
 
               private void notifyMixerBrowserLevel(float level01) {
+                  float clamped = Math.max(0f, Math.min(1f, level01));
+                  if (Math.abs(clamped - lastNotifiedMixerVolume) < 0.0005f) return;
+                  lastNotifiedMixerVolume = clamped;
+
                   WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
                   if (mixerWebView == null) return;
                   mixerWebView.evaluateJavascript(
-                      "if(typeof window.setBrowserSourceLevel === 'function') { window.setBrowserSourceLevel(" + level01 + "); }",
+                      "if(typeof window.setBrowserSourceLevel === 'function') { window.setBrowserSourceLevel(" + clamped + "); }",
                       null
                   );
               }
@@ -537,17 +584,14 @@ jobs:
                       "        var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
                       "        var len = l.length;" +
                       "        var pcm = new Int16Array(len * 2);" +
-                      "        var hasSignal = false;" +
                       "        for (var i = 0; i < len; i++) {" +
                       "          var sl = l[i];" +
                       "          var sr = r[i];" +
-                      "          if (!hasSignal && (sl > 0.0001 || sl < -0.0001 || sr > 0.0001 || sr < -0.0001)) hasSignal = true;" +
                       "          sl = sl > 1 ? 1 : (sl < -1 ? -1 : sl);" +
                       "          sr = sr > 1 ? 1 : (sr < -1 ? -1 : sr);" +
                       "          pcm[i * 2] = sl < 0 ? sl * 0x8000 : sl * 0x7FFF;" +
                       "          pcm[i * 2 + 1] = sr < 0 ? sr * 0x8000 : sr * 0x7FFF;" +
                       "        }" +
-                      "        if (!hasSignal) return;" +
                       "        var b64 = bytesToBase64(new Uint8Array(pcm.buffer));" +
                       "        window.AndroidBridge.forwardBrowserPcm(b64, Math.round(ctx.sampleRate), 2);" +
                       "      };" +
@@ -573,7 +617,7 @@ jobs:
                       "      attachMedia(e.target);" +
                       "    }" +
                       "  }, true);" +
-                      "  setInterval(scanAllMedia, 2500);" +
+                      "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 1500);" +
                       "}" +
                       "scanAllMedia();" +
                       "})();";
@@ -603,6 +647,11 @@ jobs:
               }
 
               @JavascriptInterface
+              public void requestMicPermission() {
+                  runOnUiThread(this::ensureRecordAudioPermission);
+              }
+
+              @JavascriptInterface
               public void openBrowser(String url) {
                   runOnUiThread(() -> {
                       setBrowserPanelVisible(true);
@@ -627,7 +676,9 @@ jobs:
                           browserVolumeBar.setProgress(prog);
                       }
                       updateBrowserVolumeDbText(prog);
-                      applyVolumeToWebMedia(safeVolume);
+                      if (!pcmBridgeActive) {
+                          applyVolumeToWebMedia(safeVolume);
+                      }
                       notifyMixerBrowserLevel(safeVolume);
                   });
               }
@@ -651,6 +702,23 @@ jobs:
               }
 
               @Override
+              protected void onDestroy() {
+                  if (browserWebView != null) {
+                      try {
+                          browserWebView.evaluateJavascript(
+                              "if(window.__sigitalllScanTimer){clearInterval(window.__sigitalllScanTimer);}" +
+                              "if(window.__sigitalllCtx){window.__sigitalllCtx.close().catch(function(){});}",
+                              null
+                          );
+                          browserWebView.stopLoading();
+                          browserWebView.destroy();
+                      } catch (Exception ignored) {}
+                      browserWebView = null;
+                  }
+                  super.onDestroy();
+              }
+
+              @Override
               public void onBackPressed() {
                   if (browserPanel != null && browserWebView != null && browserPanel.getVisibility() == View.VISIBLE && browserWebView.canGoBack()) {
                       browserWebView.goBack();
@@ -662,9 +730,9 @@ jobs:
           EOF
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          for perm in "android.permission.INTERNET" "android.permission.RECORD_AUDIO" "android.permission.MODIFY_AUDIO_SETTINGS"; do
+          for perm in "android.permission.INTERNET" "android.permission.ACCESS_NETWORK_STATE" "android.permission.RECORD_AUDIO" "android.permission.MODIFY_AUDIO_SETTINGS" "android.permission.WAKE_LOCK"; do
             if ! grep -q "$perm" "$MANIFEST"; then
-              sed -i "s|<application|    <uses-permission android:name=\"$perm\" />\n    <application|" "$MANIFEST"
+              sed -i "s|<application|    <uses-permission android:name=\"$perm\" />\n\n    <application|" "$MANIFEST"
             fi
           done
           if ! grep -q 'android:usesCleartextTraffic=' "$MANIFEST"; then
