@@ -51,6 +51,7 @@ public class MainActivity extends BridgeActivity {
     private boolean isExpanded = false;
     private boolean pcmBridgeActive = false;
     private float currentBrowserVolume = 1.0f;
+    private float lastNotifiedMixerVolume = -1f;
     private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
     private float lastSplitRawY = 0f;
     private long lastDividerTapTime = 0L;
@@ -291,7 +292,9 @@ public class MainActivity extends BridgeActivity {
             public void onStartTrackingTouch(SeekBar seekBar) {}
 
             @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {}
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                notifyMixerBrowserLevel(currentBrowserVolume);
+            }
         });
 
         return panel;
@@ -464,10 +467,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void notifyMixerBrowserLevel(float level01) {
+        float clamped = Math.max(0f, Math.min(1f, level01));
+        if (Math.abs(clamped - lastNotifiedMixerVolume) < 0.0005f) return;
+        lastNotifiedMixerVolume = clamped;
+
         WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
         if (mixerWebView == null) return;
         mixerWebView.evaluateJavascript(
-            "if(typeof window.setBrowserSourceLevel === 'function') { window.setBrowserSourceLevel(" + level01 + "); }",
+            "if(typeof window.setBrowserSourceLevel === 'function') { window.setBrowserSourceLevel(" + clamped + "); }",
             null
         );
     }
