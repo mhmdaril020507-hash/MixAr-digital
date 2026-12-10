@@ -161,6 +161,12 @@ public class MainActivity extends BridgeActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private float computeSmoothGain(int progress) {
+        if (progress <= 0) return 0f;
+        float linearVol = Math.max(0f, Math.min(1f, progress / 100f));
+        return (float) Math.pow(linearVol, 1.5);
+    }
+
     private LinearLayout buildBrowserPanel() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -281,11 +287,13 @@ public class MainActivity extends BridgeActivity {
         browserVolumeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                float vol = Math.max(0f, Math.min(1f, progress / 100f));
-                currentBrowserVolume = vol;
+                float smoothGain = computeSmoothGain(progress);
+                currentBrowserVolume = smoothGain;
                 updateBrowserVolumeDbText(progress);
-                applyVolumeToWebMedia(vol);
-                notifyMixerBrowserLevel(vol);
+                if (!pcmBridgeActive) {
+                    applyVolumeToWebMedia(smoothGain);
+                }
+                notifyMixerBrowserLevel(smoothGain);
             }
 
             @Override
@@ -293,7 +301,9 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
-                notifyMixerBrowserLevel(currentBrowserVolume);
+                float smoothGain = computeSmoothGain(seekBar.getProgress());
+                currentBrowserVolume = smoothGain;
+                notifyMixerBrowserLevel(smoothGain);
             }
         });
 
@@ -612,7 +622,9 @@ public class MainActivity extends BridgeActivity {
                 browserVolumeBar.setProgress(prog);
             }
             updateBrowserVolumeDbText(prog);
-            applyVolumeToWebMedia(safeVolume);
+            if (!pcmBridgeActive) {
+                applyVolumeToWebMedia(safeVolume);
+            }
             notifyMixerBrowserLevel(safeVolume);
         });
     }
