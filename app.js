@@ -9,10 +9,10 @@
   const activeChannelIds = [1, 2, 3, 4, 6];
 
   const defaults = {
-    1: { level: 78, effects: { echo: 12, reverb: 8, harm: 0, chorus: 0 } },
-    2: { level: 78, effects: { echo: 12, reverb: 8, harm: 0, chorus: 0 } },
-    3: { level: 78 },
-    4: { level: 78 },
+    1: { level: 78, effects: { echo: 0, reverb: 0, harm: 0, chorus: 0 } },
+    2: { level: 78, effects: { echo: 0, reverb: 0, harm: 0, chorus: 0 } },
+    3: { level: 78, inserts: { trans: false, eq: false, wide: false, duck: false } },
+    4: { level: 78, inserts: { trans: false, eq: false, wide: false, duck: false } },
     6: { level: 78 },
     5: { level: 82 }
   };
@@ -41,6 +41,9 @@
   let browserPcmActive = false;
   let browserPcmSources = [];
   const browserPcmJitterTarget = 0.12;
+
+  // State auto-ducking
+  let currentDuckDepth = 0;
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -200,8 +203,136 @@
       effects: {}
     };
 
-    // Efek hanya untuk Channel 1 & 2 (Mic). Channel 3, 4 & 6 murni tanpa efek internal.
     if (number === 1 || number === 2) {
+      // --- NOISE GATE + RANTAI INSERT SERIAL (DEFAULT SEMUA MATI / DRY) ---
+      const gateGain = context.createGain();
+      gateGain.gain.value = 1.0;
+
+      const gateAnalyser = context.createAnalyser();
+      gateAnalyser.fftSize = 512;
+      gateAnalyser.smoothingTimeConstant = 0.5;
+
+      const insertOut = context.createGain();
+
+      // 1. Channel Strip (HPF + Compressor) - aktif hanya saat tombol diklik
+      const stripHpf = context.createBiquadFilter();
+      stripHpf.type = 'highpass';
+      stripHpf.frequency.value = 85;
+      const stripComp = context.createDynamicsCompressor();
+      stripComp.threshold.value = -22;
+      stripComp.knee.value = 12;
+      stripComp.ratio.value = 3.5;
+      stripComp.attack.value = 0.008;
+      stripComp.release.value = 0.18;
+      stripHpf.connect(stripComp);
+
+      // 2. Tune (Vocal Presence EQ)
+      const tuneFilter = context.createBiquadFilter();
+      tuneFilter.type = 'peaking';
+      tuneFilter.frequency.value = 2800;
+      tuneFilter.Q.value = 1.6;
+      tuneFilter.gain.value = 3.5;
+
+      // 3. DIST (Overdrive)
+      const distShaper = context.createWaveShaper();
+      const distCurve = new Float32Array(2048);
+      for (let i = 0; i < distCurve.length; i++) {
+        const x = (i * 2) / (distCurve.length - 1) - 1;
+        distCurve[i] = Math.tanh(x * 4.5);
+      }
+      distShaper.curve = distCurve;
+      distShaper.oversample = '2x';
+      const distTrim = context.createGain();
+      distTrim.gain.value = 0.65;
+      distShaper.connect(distTrim);
+
+      // 4. Mega (Megaphone Bandpass)
+      const megaFilter = context.createBiquadFilter();
+      megaFilter.type = 'bandpass';
+      megaFilter.frequency.value = 1400;
+      megaFilter.Q.value = 2.4;
+      const megaGain = context.createGain();
+      megaGain.gain.value = 1.9;
+      megaFilter.connect(megaGain);
+
+      // 5. Trem (Tremolo LFO)
+      const tremGain = context.createGain();
+      tremGain.gain.value = 1.0;
+      const tremLfo = context.createOscillator();
+      const tremDepth = context.createGain();
+      tremLfo.frequency.value = 5.5;
+      tremDepth.gain.value = 0.38;
+      tremLfo.connect(tremDepth);
+      tremDepth.connect(tremGain.gain);
+      tremLfo.start();
+
+      // 6. Auto-Pan Insert
+      const insertAutoPan = context.createStereoPanner();
+      const panLfo = context.createOscillator();
+      const panDepth = context.createGain();
+      panLfo.frequency.value = 0.6;
+      panDepth.gain.value = 0.65;
+      panLfo.connect(panDepth);
+      panDepth.connect(insertAutoPan.pan);
+      panLfo.start();
+
+      // Hubungkan input -> gateGain -> gateAnalyser
+      try {
+        input.disconnect(sum);
+      } catch (_) {}
+      input.connect(gateGain);
+      gateGain.connect(gateAnalyser);
+
+      graph.gateGain = gateGain;
+      graph.gateAnalyser = gateAnalyser;
+      graph.gateOpen = true;
+
+      graph.inserts = {
+        state: {
+          strip: false,
+          tune: false,
+          dist: false,
+          mega: false,
+          trem: false,
+          pan: false
+        },
+        nodes: {
+          strip: { in: stripHpf, out: stripComp },
+          tune: { in: tuneFilter, out: tuneFilter },
+          dist: { in: distShaper, out: distTrim },
+          mega: { in: megaFilter, out: megaGain },
+          trem: { in: tremGain, out: tremGain },
+          pan: { in: insertAutoPan, out: insertAutoPan }
+        },
+        insertOut,
+        rebuild() {
+          try {
+            gateGain.disconnect();
+            gateGain.connect(gateAnalyser);
+            stripComp.disconnect();
+            tuneFilter.disconnect();
+            distTrim.disconnect();
+            megaGain.disconnect();
+            tremGain.disconnect();
+            insertAutoPan.disconnect();
+          } catch (_) {}
+
+          let cursor = gateGain;
+          const order = ['strip', 'tune', 'dist', 'mega', 'trem', 'pan'];
+          for (const key of order) {
+            if (this.state[key]) {
+              cursor.connect(this.nodes[key].in);
+              cursor = this.nodes[key].out;
+            }
+          }
+          cursor.connect(insertOut);
+        }
+      };
+
+      graph.inserts.rebuild();
+      insertOut.connect(sum);
+
+      // --- SENDS / VOICE FX (MENGAMBIL SINYAL DARI insertOut) ---
       const delay = context.createDelay(1.2);
       const feedback = context.createGain();
       const echo = context.createGain();
@@ -210,7 +341,7 @@
       feedback.gain.value = 0.27;
       echo.gain.value = 0;
 
-      input.connect(delay);
+      insertOut.connect(delay);
       delay.connect(feedback);
       feedback.connect(delay);
       delay.connect(echo);
@@ -222,7 +353,7 @@
       reverb.buffer = makeImpulse();
       reverbWet.gain.value = 0;
 
-      input.connect(reverb);
+      insertOut.connect(reverb);
       reverb.connect(reverbWet);
       reverbWet.connect(sum);
 
@@ -241,7 +372,7 @@
       depth.connect(chorusDelay.delayTime);
       lfo.start();
 
-      input.connect(chorusDelay);
+      insertOut.connect(chorusDelay);
       chorusDelay.connect(chorusWet);
       chorusWet.connect(sum);
 
@@ -259,7 +390,7 @@
       shaper.oversample = '2x';
       harmWet.gain.value = 0;
 
-      input.connect(shaper);
+      insertOut.connect(shaper);
       shaper.connect(harmWet);
       harmWet.connect(sum);
 
@@ -269,6 +400,112 @@
         chorus: chorusWet,
         harm: harmWet
       };
+    } else if (number === 3 || number === 4) {
+      // --- RANTAI INSERT SERIAL CHANNEL 3 & 4 (TRANS -> EQ -> WIDE -> DUCK) ---
+      const insertOut = context.createGain();
+
+      // 1. TRANS
+      const transShaper = context.createWaveShaper();
+      const transCurve = new Float32Array(2048);
+      for (let i = 0; i < transCurve.length; i++) {
+        const x = (i * 2) / (transCurve.length - 1) - 1;
+        transCurve[i] = Math.tanh(x * 1.85) * 1.08;
+      }
+      transShaper.curve = transCurve;
+      transShaper.oversample = '2x';
+      const transTrim = context.createGain();
+      transTrim.gain.value = 0.94;
+      transShaper.connect(transTrim);
+
+      // 2. EQ
+      const eqFilter = context.createBiquadFilter();
+      eqFilter.type = 'peaking';
+      eqFilter.frequency.value = 1850;
+      eqFilter.Q.value = 1.25;
+      eqFilter.gain.value = 3.0;
+
+      // 3. WIDE
+      const wideIn = context.createGain();
+      const wideSplitter = context.createChannelSplitter(2);
+      const wideMerger = context.createChannelMerger(2);
+      const wideLeftGain = context.createGain();
+      const wideRightDelay = context.createDelay(0.05);
+      const wideRightGain = context.createGain();
+      const wideOut = context.createGain();
+
+      wideLeftGain.gain.value = 1.0;
+      wideRightDelay.delayTime.value = 0.011;
+      wideRightGain.gain.value = 1.05;
+
+      const wireWide = () => {
+        try {
+          wideIn.disconnect();
+          wideSplitter.disconnect();
+          wideLeftGain.disconnect();
+          wideRightDelay.disconnect();
+          wideRightGain.disconnect();
+          wideMerger.disconnect();
+        } catch (_) {}
+
+        wideIn.connect(wideSplitter);
+        wideSplitter.connect(wideLeftGain, 0);
+        wideSplitter.connect(wideRightDelay, 1);
+        wideRightDelay.connect(wideRightGain);
+
+        wideLeftGain.connect(wideMerger, 0, 0);
+        wideRightGain.connect(wideMerger, 0, 1);
+        wideLeftGain.connect(wideRightDelay);
+        wideMerger.connect(wideOut);
+      };
+      wireWide();
+
+      // 4. DUCK
+      const duckGain = context.createGain();
+      duckGain.gain.value = 1.0;
+
+      graph.inserts = {
+        state: {
+          trans: Boolean(defaults[number]?.inserts?.trans),
+          eq: Boolean(defaults[number]?.inserts?.eq),
+          wide: Boolean(defaults[number]?.inserts?.wide),
+          duck: Boolean(defaults[number]?.inserts?.duck)
+        },
+        nodes: {
+          trans: { in: transShaper, out: transTrim },
+          eq: { in: eqFilter, out: eqFilter },
+          wide: { in: wideIn, out: wideOut },
+          duck: { in: duckGain, out: duckGain }
+        },
+        duckGain,
+        insertOut,
+        rebuild() {
+          try {
+            input.disconnect();
+            transTrim.disconnect();
+            eqFilter.disconnect();
+            wideOut.disconnect();
+            duckGain.disconnect();
+          } catch (_) {}
+
+          wireWide();
+
+          let cursor = input;
+          const order = ['trans', 'eq', 'wide', 'duck'];
+          for (const key of order) {
+            if (this.state[key]) {
+              cursor.connect(this.nodes[key].in);
+              cursor = this.nodes[key].out;
+            }
+          }
+          cursor.connect(insertOut);
+        }
+      };
+
+      try {
+        input.disconnect(sum);
+      } catch (_) {}
+      graph.inserts.rebuild();
+      insertOut.connect(sum);
     }
 
     sum.connect(panner);
@@ -401,7 +638,7 @@
         harm: 0.55
       };
 
-      const targetGain = (amount / 100) * (maximum[effect] ?? 0.48);
+      const targetGain = amount <= 0 ? 0 : (amount / 100) * (maximum[effect] ?? 0.48);
       node.gain.cancelScheduledValues(context.currentTime);
       node.gain.setTargetAtTime(targetGain, context.currentTime, 0.005);
     }
@@ -486,6 +723,19 @@
 
       for (const input of $$('[data-fx]')) {
         applyEffect(input);
+      }
+
+      // Sinkronkan status tombol insert dari DOM ke graph
+      $$('.insert-slot[data-channel][data-insert]').forEach(btn => {
+        const chNum = Number(btn.dataset.channel);
+        const insKey = btn.dataset.insert;
+        const graph = channels.get(chNum);
+        if (graph?.inserts && insKey in graph.inserts.state) {
+          graph.inserts.state[insKey] = btn.classList.contains('active');
+        }
+      });
+      for (const chNum of activeChannelIds) {
+        channels.get(chNum)?.inserts?.rebuild();
       }
 
       reconnectChannelGraph();
@@ -672,7 +922,7 @@
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: false,
-            noiseSuppression: false,
+            noiseSuppression: true,
             autoGainControl: false
           }
         });
@@ -873,61 +1123,207 @@
   };
 
   // --------------------------------------------------
-  // CHANNEL & MASTER METERS
+  // CHANNEL & MASTER METERS + CLIP LIGHTS + NOISE GATE + AUTO-DUCK
   // --------------------------------------------------
 
-  function meterValue(analyser) {
-    if (!analyser) return 0;
+  const meterDisplayState = new Map();
+  const clipHoldUntil = new Map();
+
+  function analyzeMeter(analyser) {
+    if (!analyser) return { level: 0, peak: 0 };
 
     const data = new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(data);
 
     let sum = 0;
-    for (const sample of data) {
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const sample = data[i];
+      const absSample = Math.abs(sample);
+      if (absSample > peak) {
+        peak = absSample;
+      }
       sum += sample * sample;
     }
 
-    const db = 20 * Math.log10(Math.max(Math.sqrt(sum / data.length), 0.00003)) + 60;
-    return Math.max(0, Math.min(100, db * 1.65));
+    const rms = Math.sqrt(sum / data.length);
+    if (rms < 0.00004) return { level: 0, peak };
+
+    const db = 20 * Math.log10(Math.min(1, rms));
+    const normalized = Math.max(0, Math.min(1, (db + 60) / 60));
+
+    return {
+      level: (normalized ** 1.12) * 100,
+      peak
+    };
   }
 
-  function meter(id, value) {
+  function updateNoiseGate(graph, dtSec) {
+    if (!context || !graph?.gateGain || !graph?.gateAnalyser) return;
+
+    const data = new Float32Array(graph.gateAnalyser.fftSize);
+    graph.gateAnalyser.getFloatTimeDomainData(data);
+
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) {
+      sum += data[i] * data[i];
+    }
+    const rms = Math.sqrt(sum / data.length);
+
+    // Ambang noise gate: buka di atas ~0.012 RMS, tutup lembut di bawahnya
+    const openThreshold = 0.012;
+    const closeThreshold = 0.006;
+
+    if (rms >= openThreshold) {
+      graph.gateOpen = true;
+    } else if (rms < closeThreshold) {
+      graph.gateOpen = false;
+    }
+
+    const target = graph.gateOpen ? 1.0 : 0.0;
+    const tc = graph.gateOpen ? 0.012 : 0.08;
+    const current = graph.gateGain.gain.value;
+    const alpha = 1 - Math.exp(-dtSec / tc);
+    const next = current + (target - current) * alpha;
+
+    graph.gateGain.gain.setTargetAtTime(next < 0.001 ? 0 : next, context.currentTime, 0.008);
+  }
+
+  function stepMeterBallistics(id, targetValue, dtSec) {
+    const clampedTarget = Math.max(0, Math.min(100, Number(targetValue) || 0));
+    const prev = meterDisplayState.get(id) ?? 0;
+
+    let next;
+    if (clampedTarget >= prev) {
+      const attackAlpha = 1 - Math.exp(-dtSec / 0.018);
+      next = prev + (clampedTarget - prev) * attackAlpha;
+    } else {
+      const releaseAlpha = 1 - Math.exp(-dtSec / 0.26);
+      next = prev + (clampedTarget - prev) * releaseAlpha;
+      if (next < 0.08) next = 0;
+    }
+
+    meterDisplayState.set(id, next);
+    return next;
+  }
+
+  function meter(id, value, dtSec = 0.016) {
     const node = document.getElementById(id);
-    if (node) {
-      node.style.height = `${Math.max(0, Math.min(100, value))}%`;
+    if (!node) return 0;
+
+    const smoothed = stepMeterBallistics(id, value, dtSec);
+    node.style.height = `${smoothed.toFixed(2)}%`;
+    return smoothed;
+  }
+
+  function setClipState(clipEl, key, isClippingNow, nowMs) {
+    if (!clipEl) return;
+
+    const holdMs = 220;
+    if (isClippingNow) {
+      clipHoldUntil.set(key, nowMs + holdMs);
+    }
+
+    const active = (clipHoldUntil.get(key) ?? 0) > nowMs;
+    clipEl.classList.toggle('clipping', active);
+  }
+
+  function updateChannelSideClip(channelNumber, side, isClippingNow, nowMs) {
+    const strip = $(`.channel-strip[data-channel="${channelNumber}"]`);
+    if (!strip) return;
+
+    const tracks = $$('.meter-track', strip);
+    const track = side === 'L' ? tracks[0] : tracks[1];
+    const clipEl = track ? $('.clip-light', track) : null;
+
+    setClipState(clipEl, `ch-${channelNumber}-${side}`, isClippingNow, nowMs);
+  }
+
+  function updateDuckingEnvelope(micPeakLevel, dtSec) {
+    if (!context) return;
+
+    const activeVoice = micPeakLevel > 18;
+    const targetDepth = activeVoice ? Math.min(0.65, ((micPeakLevel - 18) / 55) * 0.65 + 0.25) : 0;
+
+    const tc = activeVoice ? 0.035 : 0.35;
+    const alpha = 1 - Math.exp(-dtSec / tc);
+    currentDuckDepth += (targetDepth - currentDuckDepth) * alpha;
+    if (!activeVoice && currentDuckDepth < 0.002) {
+      currentDuckDepth = 0;
+    }
+
+    const targetGain = Math.max(0.28, 1 - currentDuckDepth);
+
+    for (const chNum of [3, 4]) {
+      const ch = channels.get(chNum);
+      const duckNode = ch?.inserts?.duckGain;
+      if (!duckNode) continue;
+
+      const enabled = Boolean(ch.inserts.state?.duck);
+      const finalGain = enabled ? targetGain : 1.0;
+      duckNode.gain.setTargetAtTime(finalGain, context.currentTime, 0.012);
     }
   }
 
   let meterAnimationRunning = false;
+  let lastMeterFrameTime = 0;
 
   function animateMeters() {
     if (meterAnimationRunning) return;
     meterAnimationRunning = true;
+    lastMeterFrameTime = performance.now();
 
-    function frame() {
+    function frame(now) {
       if (!context || context.state === 'closed') {
         meterAnimationRunning = false;
         return;
       }
 
+      const dtSec = Math.max(0.001, Math.min(0.05, (now - lastMeterFrameTime) / 1000));
+      lastMeterFrameTime = now;
+
+      let micMaxLevel = 0;
+
       for (const n of activeChannelIds) {
         const graph = channels.get(n);
-        if (graph) {
-          meter(`meter${n}L`, meterValue(graph.left));
-          meter(`meter${n}R`, meterValue(graph.right));
+        if (!graph) continue;
+
+        if (n === 1 || n === 2) {
+          updateNoiseGate(graph, dtSec);
         }
+
+        const mL = analyzeMeter(graph.left);
+        const mR = analyzeMeter(graph.right);
+
+        if (n === 1 || n === 2) {
+          micMaxLevel = Math.max(micMaxLevel, mL.level, mR.level);
+        }
+
+        const dispL = meter(`meter${n}L`, mL.level, dtSec);
+        const dispR = meter(`meter${n}R`, mR.level, dtSec);
+
+        updateChannelSideClip(n, 'L', mL.peak >= 0.985 || dispL >= 96, now);
+        updateChannelSideClip(n, 'R', mR.peak >= 0.985 || dispR >= 96, now);
       }
 
-      const left = meterValue(masterL);
-      const right = meterValue(masterR);
+      updateDuckingEnvelope(micMaxLevel, dtSec);
 
-      meter('meter5L', left);
-      meter('meter5R', right);
-      meter('masterMeterL', left);
-      meter('masterMeterR', right);
+      const masterStatL = analyzeMeter(masterL);
+      const masterStatR = analyzeMeter(masterR);
 
-      $('#clipL')?.classList.toggle('clipping', left > 96);
-      $('#clipR')?.classList.toggle('clipping', right > 96);
+      const left = meter('masterMeterL', masterStatL.level, dtSec);
+      const right = meter('masterMeterR', masterStatR.level, dtSec);
+
+      meter('meter5L', masterStatL.level, dtSec);
+      meter('meter5R', masterStatR.level, dtSec);
+
+      const clipLActive = masterStatL.peak >= 0.985 || left >= 96;
+      const clipRActive = masterStatR.peak >= 0.985 || right >= 96;
+
+      setClipState($('#clipL'), 'master-L', clipLActive, now);
+      setClipState($('#clipR'), 'master-R', clipRActive, now);
+      updateChannelSideClip(5, 'L', clipLActive, now);
+      updateChannelSideClip(5, 'R', clipRActive, now);
 
       requestAnimationFrame(frame);
     }
@@ -1189,9 +1585,29 @@
             applyEffect(control, value);
           }
         }
+        if (graph?.inserts) {
+          for (const insKey of Object.keys(graph.inserts.state)) {
+            graph.inserts.state[insKey] = false;
+            const slotBtn = $(`.insert-slot[data-channel="${n}"][data-insert="${insKey}"]`);
+            if (slotBtn) slotBtn.classList.remove('active');
+          }
+          graph.inserts.rebuild();
+        }
+      }
+
+      if ((n === 3 || n === 4) && graph?.inserts && defaults[n].inserts) {
+        for (const [insKey, insVal] of Object.entries(defaults[n].inserts)) {
+          graph.inserts.state[insKey] = insVal;
+          const slotBtn = $(`.insert-slot[data-channel="${n}"][data-insert="${insKey}"]`);
+          if (slotBtn) {
+            slotBtn.classList.toggle('active', insVal);
+          }
+        }
+        graph.inserts.rebuild();
       }
     }
 
+    currentDuckDepth = 0;
     window.setBrowserSourceLevel(1.0);
     refreshChannelGains();
     masterOutputGain();
@@ -1399,6 +1815,28 @@
     });
   });
 
+  $$('.insert-slot').forEach(button => {
+    button.addEventListener('click', async () => {
+      if (!button.dataset.insert || !button.dataset.channel) return;
+
+      if (!context) {
+        await startAudio();
+      }
+
+      const n = Number(button.dataset.channel);
+      const key = button.dataset.insert;
+      const graph = channels.get(n);
+
+      button.classList.toggle('active');
+      const isActive = button.classList.contains('active');
+
+      if (graph?.inserts && key in graph.inserts.state) {
+        graph.inserts.state[key] = isActive;
+        graph.inserts.rebuild();
+      }
+    });
+  });
+
   $$('[data-action="mic"]').forEach(button => {
     button.addEventListener('click', () => {
       const ch = Number(button.dataset.channel);
@@ -1540,6 +1978,7 @@
 
     disconnectChannelMic(1);
     disconnectChannelMic(2);
+    disconnectChannelMic(11);
 
     if (playerUrl) {
       URL.revokeObjectURL(playerUrl);
