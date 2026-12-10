@@ -42,8 +42,8 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.24;
-  const browserPcmMaxLead = 1.8;
+  const browserPcmJitterTarget = 0.22;
+  const browserPcmMaxLead = 1.6;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -568,19 +568,24 @@
     }
   }
 
-  function ensureBrowserBusConnected() {
+  function ensureBrowserBusConnected(forceReconnect = false) {
     const ch3 = channels.get(3);
     if (!context || !ch3) return;
 
     if (!browserInputGain) {
       browserInputGain = context.createGain();
+      browserInputGain.gain.value = browserSourceLevel;
+      browserInputGain.connect(ch3.input);
+      return;
     }
 
     browserInputGain.gain.value = browserSourceLevel;
-    try {
-      browserInputGain.disconnect();
-    } catch (_) {}
-    browserInputGain.connect(ch3.input);
+    if (forceReconnect) {
+      try {
+        browserInputGain.disconnect();
+      } catch (_) {}
+      browserInputGain.connect(ch3.input);
+    }
   }
 
   function reconnectChannelGraph() {
@@ -623,7 +628,7 @@
       graph.panner.connect(masterGain);
     }
 
-    ensureBrowserBusConnected();
+    ensureBrowserBusConnected(true);
     ensurePlayerConnected();
   }
 
@@ -705,7 +710,7 @@
 
     try {
       context = new AudioContextClass({
-        latencyHint: 'interactive'
+        latencyHint: 'playback'
       });
 
       masterGain = context.createGain();
@@ -727,7 +732,7 @@
         sources: []
       });
 
-      ensureBrowserBusConnected();
+      ensureBrowserBusConnected(true);
       ensurePlayerConnected();
 
       for (const n of activeChannelIds) {
@@ -1049,11 +1054,12 @@
     const ratio = srcRate / dstRate;
     const outLength = Math.max(1, Math.round(channelSamples.length / ratio));
     const out = new Float32Array(outLength);
+    const maxIdx = channelSamples.length - 1;
 
     for (let i = 0; i < outLength; i++) {
       const srcPos = i * ratio;
-      const idx0 = Math.floor(srcPos);
-      const idx1 = Math.min(channelSamples.length - 1, idx0 + 1);
+      const idx0 = Math.min(maxIdx, Math.floor(srcPos));
+      const idx1 = Math.min(maxIdx, idx0 + 1);
       const frac = srcPos - idx0;
       out[i] = channelSamples[idx0] + (channelSamples[idx1] - channelSamples[idx0]) * frac;
     }
@@ -1074,7 +1080,9 @@
       await context.resume().catch(() => {});
     }
 
-    ensureBrowserBusConnected();
+    if (!browserInputGain) {
+      ensureBrowserBusConnected(false);
+    }
 
     if (!context || context.state !== 'running' || !browserInputGain || !pcmData) {
       return false;
@@ -1108,8 +1116,19 @@
       }
 
       const now = context.currentTime;
+
+      // Jika antrean terlalu jauh ke depan, pangkas sisa antrean yang belum diputar agar tidak delay menumpuk
       if (browserPcmActive && browserPcmNextTime > now + browserPcmMaxLead) {
-        return false;
+        browserPcmSources.forEach(item => {
+          if (item.startTime > now + 0.05) {
+            try {
+              item.source.stop();
+              item.source.disconnect();
+            } catch (_) {}
+          }
+        });
+        browserPcmSources = browserPcmSources.filter(item => item.startTime <= now + 0.05);
+        browserPcmNextTime = now + browserPcmJitterTarget;
       }
 
       const note = $('#youtubeNote');
@@ -1124,7 +1143,8 @@
         const raw = new Float32Array(frameCount);
         for (let i = 0; i < frameCount; i++) {
           const val = int16Samples[i * chCount + ch] || 0;
-          raw[i] = val < 0 ? val / 32768 : val / 32767;
+          const norm = val < 0 ? val / 32768 : val / 32767;
+          raw[i] = Math.max(-1, Math.min(1, norm));
         }
         rawChannels.push(resampleChannelLinear(raw, rate, targetRate));
       }
@@ -1132,30 +1152,42 @@
       const outFrames = rawChannels[0].length;
       const audioBuffer = context.createBuffer(chCount, outFrames, targetRate);
       for (let ch = 0; ch < chCount; ch++) {
-        audioBuffer.getChannelData(ch).set(rawChannels[ch]);
+        const data = audioBuffer.getChannelData(ch);
+        data.set(rawChannels[ch]);
+        // Fade-in/fade-out mikro 16 sampel untuk mencegah klik pada batas chunk
+        const edge = Math.min(16, Math.floor(outFrames / 4));
+        for (let e = 0; e < edge; e++) {
+          const rampIn = e / edge;
+          const rampOut = e / edge;
+          data[e] *= rampIn;
+          data[outFrames - 1 - e] *= rampOut;
+        }
       }
 
       const source = context.createBufferSource();
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      if (!browserPcmActive || browserPcmNextTime < now - 0.12) {
-        browserPcmNextTime = now + browserPcmJitterTarget;
-      } else if (browserPcmNextTime < now + 0.03) {
-        browserPcmNextTime = now + 0.03;
+      let scheduledStart;
+      if (!browserPcmActive || browserPcmNextTime < now - 0.03) {
+        scheduledStart = now + browserPcmJitterTarget;
+      } else {
+        scheduledStart = Math.max(now + 0.005, browserPcmNextTime);
       }
 
-      source.start(browserPcmNextTime);
-      browserPcmNextTime += audioBuffer.duration;
+      source.start(scheduledStart);
+      browserPcmNextTime = scheduledStart + audioBuffer.duration;
       browserPcmActive = true;
-      browserPcmSources.push(source);
+
+      const entry = { source, startTime: scheduledStart, endTime: browserPcmNextTime };
+      browserPcmSources.push(entry);
 
       source.onended = () => {
         try {
           source.disconnect();
         } catch (_) {}
-        browserPcmSources = browserPcmSources.filter(item => item !== source);
-        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime) {
+        browserPcmSources = browserPcmSources.filter(item => item.source !== source);
+        if (browserPcmSources.length === 0 && context && context.currentTime >= browserPcmNextTime - 0.01) {
           browserPcmActive = false;
         }
       };
@@ -1168,10 +1200,10 @@
   };
 
   window.stopBrowserPcm = function() {
-    browserPcmSources.forEach(source => {
+    browserPcmSources.forEach(item => {
       try {
-        source.stop();
-        source.disconnect();
+        item.source.stop();
+        item.source.disconnect();
       } catch (_) {}
     });
 
