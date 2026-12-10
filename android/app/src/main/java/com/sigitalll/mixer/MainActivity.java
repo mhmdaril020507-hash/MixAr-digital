@@ -7,6 +7,8 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
@@ -40,6 +42,7 @@ public class MainActivity extends BridgeActivity {
     private static final String TAG = "MixerAudio";
     private static final float DEFAULT_BROWSER_WEIGHT = 0.48f;
     private static final int REQ_AUDIO_PERMISSION = 1001;
+    private static final long PCM_IDLE_TIMEOUT_MS = 1200L;
 
     private WebView browserWebView;
     private LinearLayout browserPanel;
@@ -55,6 +58,14 @@ public class MainActivity extends BridgeActivity {
     private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
     private float lastSplitRawY = 0f;
     private long lastDividerTapTime = 0L;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable pcmIdleResetRunnable = () -> {
+        if (pcmBridgeActive) {
+            pcmBridgeActive = false;
+            applyVolumeToWebMedia(currentBrowserVolume);
+        }
+    };
 
     private static final String HOME_HTML = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
         "<style>body{margin:0;background:#26282b;color:#e8eaed;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:16px;box-sizing:border-box}" +
@@ -341,6 +352,7 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                mainHandler.removeCallbacks(pcmIdleResetRunnable);
                 pcmBridgeActive = false;
                 if (urlInput == null) return;
                 if (url != null && !url.startsWith("data:") && !url.equals("about:blank")) {
@@ -440,6 +452,7 @@ public class MainActivity extends BridgeActivity {
             if (splitDivider != null) splitDivider.setVisibility(View.VISIBLE);
             applySplitWeights(currentBrowserWeight);
             applyVolumeToWebMedia(currentBrowserVolume);
+            injectBrowserAudioHook(browserWebView);
         } else {
             browserPanel.setVisibility(View.GONE);
             if (splitDivider != null) splitDivider.setVisibility(View.GONE);
@@ -546,6 +559,7 @@ public class MainActivity extends BridgeActivity {
             "  } catch (e) {}" +
             "}" +
             "function scanAllMedia() {" +
+            "  if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
             "  var els = document.querySelectorAll('video, audio');" +
             "  for (var i = 0; i < els.length; i++) {" +
             "    if (!els[i].paused) attachMedia(els[i]);" +
@@ -554,6 +568,7 @@ public class MainActivity extends BridgeActivity {
             "if (!window.__sigitalllListenersBound) {" +
             "  window.__sigitalllListenersBound = true;" +
             "  document.addEventListener('play', function(e) {" +
+            "    if (ctx.state === 'suspended') ctx.resume().catch(function(){});" +
             "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
             "      attachMedia(e.target);" +
             "    }" +
@@ -563,7 +578,7 @@ public class MainActivity extends BridgeActivity {
             "      attachMedia(e.target);" +
             "    }" +
             "  }, true);" +
-            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 1500);" +
+            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 1200);" +
             "}" +
             "scanAllMedia();" +
             "})();";
@@ -633,6 +648,9 @@ public class MainActivity extends BridgeActivity {
     public void forwardBrowserPcm(String base64Audio, int sampleRate, int channels) {
         if (base64Audio == null || base64Audio.isEmpty()) return;
         runOnUiThread(() -> {
+            mainHandler.removeCallbacks(pcmIdleResetRunnable);
+            mainHandler.postDelayed(pcmIdleResetRunnable, PCM_IDLE_TIMEOUT_MS);
+
             if (!pcmBridgeActive) {
                 pcmBridgeActive = true;
                 applyVolumeToWebMedia(currentBrowserVolume);
@@ -649,6 +667,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        mainHandler.removeCallbacks(pcmIdleResetRunnable);
         if (browserWebView != null) {
             try {
                 browserWebView.evaluateJavascript(
