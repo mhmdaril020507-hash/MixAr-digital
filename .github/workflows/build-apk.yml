@@ -702,7 +702,7 @@ jobs:
               }
 
               @Override
-              protected void onDestroy() {
+              public void onDestroy() {
                   if (browserWebView != null) {
                       try {
                           browserWebView.evaluateJavascript(
