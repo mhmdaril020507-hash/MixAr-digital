@@ -648,7 +648,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         if (browserWebView != null) {
             try {
                 browserWebView.evaluateJavascript(
