@@ -42,7 +42,8 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.14;
+  const browserPcmJitterTarget = 0.28;
+  const browserPcmMaxLead = 1.6;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -1095,7 +1096,7 @@
       }
 
       const now = context.currentTime;
-      if (browserPcmActive && browserPcmNextTime > now + 1.8) {
+      if (browserPcmActive && browserPcmNextTime > now + browserPcmMaxLead) {
         return false;
       }
 
@@ -1126,16 +1127,17 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      if (!browserPcmActive || browserPcmNextTime < now - 0.14) {
+      if (!browserPcmActive || browserPcmNextTime < now - 0.25) {
         browserPcmNextTime = now + browserPcmJitterTarget;
-      } else if (browserPcmNextTime < now + 0.015) {
-        browserPcmNextTime = now + 0.015;
+      } else if (browserPcmNextTime < now + 0.04) {
+        browserPcmNextTime = now + 0.04;
       }
 
       source.start(browserPcmNextTime);
       browserPcmNextTime += audioBuffer.duration;
       browserPcmActive = true;
       browserPcmSources.push(source);
+
 
       source.onended = () => {
         try {
