@@ -42,8 +42,8 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.28;
-  const browserPcmMaxLead = 1.6;
+  const browserPcmJitterTarget = 0.24;
+  const browserPcmMaxLead = 1.8;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -517,6 +517,13 @@
             }
           }
           cursor.connect(insertOut);
+
+          if (number === 3 && browserInputGain) {
+            try {
+              browserInputGain.disconnect();
+            } catch (_) {}
+            browserInputGain.connect(input);
+          }
         }
       };
 
@@ -561,6 +568,21 @@
     }
   }
 
+  function ensureBrowserBusConnected() {
+    const ch3 = channels.get(3);
+    if (!context || !ch3) return;
+
+    if (!browserInputGain) {
+      browserInputGain = context.createGain();
+    }
+
+    browserInputGain.gain.value = browserSourceLevel;
+    try {
+      browserInputGain.disconnect();
+    } catch (_) {}
+    browserInputGain.connect(ch3.input);
+  }
+
   function reconnectChannelGraph() {
     if (!context || !masterGain) return;
 
@@ -601,15 +623,7 @@
       graph.panner.connect(masterGain);
     }
 
-    const ch3 = channels.get(3);
-    if (ch3 && browserInputGain) {
-      try {
-        browserInputGain.disconnect();
-      } catch (_) {}
-      browserInputGain.gain.value = browserSourceLevel;
-      browserInputGain.connect(ch3.input);
-    }
-
+    ensureBrowserBusConnected();
     ensurePlayerConnected();
   }
 
@@ -691,7 +705,7 @@
 
     try {
       context = new AudioContextClass({
-        latencyHint: 'playback'
+        latencyHint: 'interactive'
       });
 
       masterGain = context.createGain();
@@ -713,13 +727,7 @@
         sources: []
       });
 
-      const ch3 = channels.get(3);
-      if (ch3) {
-        browserInputGain = context.createGain();
-        browserInputGain.gain.value = browserSourceLevel;
-        browserInputGain.connect(ch3.input);
-      }
-
+      ensureBrowserBusConnected();
       ensurePlayerConnected();
 
       for (const n of activeChannelIds) {
@@ -746,7 +754,6 @@
         applyEffect(input, defaults[ch]?.effects?.[fx] ?? 0);
       }
 
-      // Sinkronkan status tombol insert dari DOM ke graph
       $$('.insert-slot[data-channel][data-insert]').forEach(btn => {
         const chNum = Number(btn.dataset.channel);
         const insKey = btn.dataset.insert;
@@ -1067,6 +1074,8 @@
       await context.resume().catch(() => {});
     }
 
+    ensureBrowserBusConnected();
+
     if (!context || context.state !== 'running' || !browserInputGain || !pcmData) {
       return false;
     }
@@ -1130,10 +1139,10 @@
       source.buffer = audioBuffer;
       source.connect(browserInputGain);
 
-      if (!browserPcmActive || browserPcmNextTime < now - 0.25) {
+      if (!browserPcmActive || browserPcmNextTime < now - 0.12) {
         browserPcmNextTime = now + browserPcmJitterTarget;
-      } else if (browserPcmNextTime < now + 0.04) {
-        browserPcmNextTime = now + 0.04;
+      } else if (browserPcmNextTime < now + 0.03) {
+        browserPcmNextTime = now + 0.03;
       }
 
       source.start(browserPcmNextTime);
@@ -1234,7 +1243,6 @@
     }
     const rms = Math.sqrt(sum / data.length);
 
-    // Ambang noise gate dengan histeresis & hold singkat agar awal/akhir kata mulus
     const openThreshold = 0.01;
     const closeThreshold = 0.005;
     const now = performance.now();
