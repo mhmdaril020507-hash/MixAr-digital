@@ -175,7 +175,6 @@ public class MainActivity extends BridgeActivity {
     private float computeSmoothGain(int progress) {
         if (progress <= 0) return 0f;
         float linearVol = Math.max(0f, Math.min(1f, progress / 100f));
-        // Penguatan agar volume browser setara dengan channel musik di mixer
         return (float) Math.pow(linearVol, 1.25) * 1.5f;
     }
 
@@ -280,7 +279,12 @@ public class MainActivity extends BridgeActivity {
 
         btnBack.setOnClickListener(v -> { if (browserWebView != null && browserWebView.canGoBack()) browserWebView.goBack(); });
         btnForward.setOnClickListener(v -> { if (browserWebView != null && browserWebView.canGoForward()) browserWebView.goForward(); });
-        btnReload.setOnClickListener(v -> { if (browserWebView != null) browserWebView.reload(); });
+        btnReload.setOnClickListener(v -> {
+            if (browserWebView != null) {
+                browserWebView.reload();
+                requestMixerRouteRefresh();
+            }
+        });
         btnHome.setOnClickListener(v -> loadHomePage());
         btnToggleSize.setOnClickListener(v -> {
             isExpanded = !isExpanded;
@@ -453,6 +457,7 @@ public class MainActivity extends BridgeActivity {
             ensureFullSourceMediaGain(browserWebView);
             injectBrowserAudioHook(browserWebView);
             notifyMixerBrowserLevel(currentBrowserVolume);
+            requestMixerRouteRefresh();
         } else {
             browserPanel.setVisibility(View.GONE);
             if (splitDivider != null) splitDivider.setVisibility(View.GONE);
@@ -475,7 +480,6 @@ public class MainActivity extends BridgeActivity {
         browserVolumeLabel.setText(String.format(Locale.US, "%.1f dB", db));
     }
 
-    // Menjaga elemen media HTML5 tetap pada volume penuh agar sinyal ke createMediaElementSource tidak mengecil/terputus
     private void ensureFullSourceMediaGain(WebView view) {
         if (view == null) return;
         String js = "(function() {" +
@@ -500,6 +504,15 @@ public class MainActivity extends BridgeActivity {
         );
     }
 
+    private void requestMixerRouteRefresh() {
+        WebView mixerWebView = bridge != null ? bridge.getWebView() : null;
+        if (mixerWebView == null) return;
+        mixerWebView.evaluateJavascript(
+            "if(typeof window.refreshAudioOutputRoute === 'function') { window.refreshAudioOutputRoute(); }",
+            null
+        );
+    }
+
     private void injectBrowserAudioHook(WebView view) {
         if (view == null) return;
         String hookJs = "(function() {" +
@@ -507,6 +520,9 @@ public class MainActivity extends BridgeActivity {
             "if (!AudioCtx) return;" +
             "if (!window.__sigitalllCtx) window.__sigitalllCtx = new AudioCtx();" +
             "var ctx = window.__sigitalllCtx;" +
+            "function ensureRunning() {" +
+            "  if (ctx && ctx.state === 'suspended') { ctx.resume().catch(function(){}); }" +
+            "}" +
             "if (!window.__sigitalllSilentSink) {" +
             "  var g = ctx.createGain();" +
             "  g.gain.value = 0;" +
@@ -530,15 +546,8 @@ public class MainActivity extends BridgeActivity {
             "function attachMedia(el) {" +
             "  if (!el) return;" +
             "  prepMedia(el);" +
-            "  if (ctx.state === 'suspended') { ctx.resume().catch(function(){}); }" +
-            "  var existing = hookedMap.get(el);" +
-            "  if (existing) {" +
-            "    try {" +
-            "      existing.src.disconnect();" +
-            "      existing.src.connect(existing.proc);" +
-            "    } catch (e) {}" +
-            "    return;" +
-            "  }" +
+            "  ensureRunning();" +
+            "  if (hookedMap.has(el)) return;" +
             "  try {" +
             "    var src = ctx.createMediaElementSource(el);" +
             "    var proc = ctx.createScriptProcessor(8192, 2, 2);" +
@@ -566,7 +575,7 @@ public class MainActivity extends BridgeActivity {
             "  } catch (e) {}" +
             "}" +
             "function scanAllMedia() {" +
-            "  if (ctx.state === 'suspended') { ctx.resume().catch(function(){}); }" +
+            "  ensureRunning();" +
             "  var els = document.querySelectorAll('video, audio');" +
             "  for (var i = 0; i < els.length; i++) {" +
             "    prepMedia(els[i]);" +
@@ -575,14 +584,22 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "if (!window.__sigitalllListenersBound) {" +
             "  window.__sigitalllListenersBound = true;" +
-            "  ['play', 'playing', 'canplay', 'loadeddata', 'volumechange'].forEach(function(evtName) {" +
+            "  ['play', 'playing', 'canplay', 'loadeddata', 'volumechange', 'click', 'change'].forEach(function(evtName) {" +
             "    document.addEventListener(evtName, function(e) {" +
+            "      ensureRunning();" +
             "      if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
             "        attachMedia(e.target);" +
+            "      } else {" +
+            "        scanAllMedia();" +
             "      }" +
             "    }, true);" +
             "  });" +
-            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 700);" +
+            "  if (window.MutationObserver && document.body) {" +
+            "    var obs = new MutationObserver(function() { scanAllMedia(); });" +
+            "    obs.observe(document.body, { childList: true, subtree: true });" +
+            "    window.__sigitalllDomObs = obs;" +
+            "  }" +
+            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 500);" +
             "}" +
             "scanAllMedia();" +
             "})();";
@@ -668,12 +685,34 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (browserWebView != null) {
+            browserWebView.onResume();
+            browserWebView.resumeTimers();
+            ensureFullSourceMediaGain(browserWebView);
+            injectBrowserAudioHook(browserWebView);
+        }
+        requestMixerRouteRefresh();
+    }
+
+    @Override
+    protected void onPause() {
+        mainHandler.removeCallbacks(pcmIdleResetRunnable);
+        if (browserWebView != null) {
+            browserWebView.onPause();
+        }
+        super.onPause();
+    }
+
+    @Override
     public void onDestroy() {
         mainHandler.removeCallbacks(pcmIdleResetRunnable);
         if (browserWebView != null) {
             try {
                 browserWebView.evaluateJavascript(
                     "if(window.__sigitalllScanTimer){clearInterval(window.__sigitalllScanTimer);}" +
+                    "if(window.__sigitalllDomObs){window.__sigitalllDomObs.disconnect();}" +
                     "if(window.__sigitalllCtx){window.__sigitalllCtx.close().catch(function(){});}",
                     null
                 );
