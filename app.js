@@ -42,8 +42,8 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.36;
-  const browserPcmMaxLead = 2.4;
+  const browserPcmJitterTarget = 0.42;
+  const browserPcmMaxLead = 2.2;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -1127,7 +1127,6 @@
 
       const now = context.currentTime;
 
-      // Bersihkan item yang sudah lewat waktunya
       browserPcmSources = browserPcmSources.filter(item => {
         if (item.endTime <= now - 0.05) {
           stopBrowserSourceItem(item);
@@ -1136,7 +1135,6 @@
         return true;
       });
 
-      // Jika antrean terlalu jauh ke depan, buang bagian yang belum mulai diputar
       if (browserPcmActive && browserPcmNextTime > now + browserPcmMaxLead) {
         const kept = [];
         for (const item of browserPcmSources) {
@@ -1178,7 +1176,7 @@
       source.connect(browserInputGain);
 
       let scheduledStart;
-      if (!browserPcmActive || browserPcmNextTime < now) {
+      if (!browserPcmActive || browserPcmNextTime < now + 0.02) {
         scheduledStart = now + browserPcmJitterTarget;
       } else {
         scheduledStart = browserPcmNextTime;
