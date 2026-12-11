@@ -42,11 +42,15 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.28;
-  const browserPcmMaxLead = 2.5;
+  const browserPcmJitterTarget = 0.36;
+  const browserPcmMaxLead = 2.4;
 
   // State auto-ducking
   let currentDuckDepth = 0;
+
+  // Scratch buffer untuk menghindari alokasi memori berulang di loop meter/gate
+  const meterScratchBuffer = new Float32Array(512);
+  const gateScratchBuffer = new Float32Array(512);
 
   // --------------------------------------------------
   // NOTIFICATION
@@ -240,7 +244,6 @@
       if (number === 1 || number === 2) {
         const insertOut = context.createGain();
 
-        // 1. Channel Strip (HPF + Compressor)
         const stripHpf = context.createBiquadFilter();
         stripHpf.type = 'highpass';
         stripHpf.frequency.value = 85;
@@ -252,14 +255,12 @@
         stripComp.release.value = 0.18;
         stripHpf.connect(stripComp);
 
-        // 2. Tune (Vocal Presence EQ)
         const tuneFilter = context.createBiquadFilter();
         tuneFilter.type = 'peaking';
         tuneFilter.frequency.value = 2800;
         tuneFilter.Q.value = 1.6;
         tuneFilter.gain.value = 3.5;
 
-        // 3. DIST (Overdrive)
         const distShaper = context.createWaveShaper();
         const distCurve = new Float32Array(2048);
         for (let i = 0; i < distCurve.length; i++) {
@@ -272,7 +273,6 @@
         distTrim.gain.value = 0.65;
         distShaper.connect(distTrim);
 
-        // 4. Mega (Megaphone Bandpass)
         const megaFilter = context.createBiquadFilter();
         megaFilter.type = 'bandpass';
         megaFilter.frequency.value = 1400;
@@ -281,7 +281,6 @@
         megaGain.gain.value = 1.9;
         megaFilter.connect(megaGain);
 
-        // 5. Trem (Tremolo LFO)
         const tremGain = context.createGain();
         tremGain.gain.value = 1.0;
         const tremLfo = context.createOscillator();
@@ -292,7 +291,6 @@
         tremDepth.connect(tremGain.gain);
         tremLfo.start();
 
-        // 6. Auto-Pan Insert
         const insertAutoPan = context.createStereoPanner();
         const panLfo = context.createOscillator();
         const panDepth = context.createGain();
@@ -347,7 +345,6 @@
         graph.inserts.rebuild();
         insertOut.connect(sum);
 
-        // --- SENDS / VOICE FX (MENGAMBIL SINYAL DARI insertOut) ---
         const delay = context.createDelay(1.2);
         const feedback = context.createGain();
         const echo = context.createGain();
@@ -416,14 +413,11 @@
           harm: harmWet
         };
       } else {
-        // Channel 11 (GUEST)
         gateGain.connect(sum);
       }
     } else if (number === 3 || number === 4) {
-      // --- RANTAI INSERT SERIAL CHANNEL 3 & 4 (TRANS -> EQ -> WIDE -> DUCK) ---
       const insertOut = context.createGain();
 
-      // 1. TRANS
       const transShaper = context.createWaveShaper();
       const transCurve = new Float32Array(2048);
       for (let i = 0; i < transCurve.length; i++) {
@@ -436,14 +430,12 @@
       transTrim.gain.value = 0.94;
       transShaper.connect(transTrim);
 
-      // 2. EQ
       const eqFilter = context.createBiquadFilter();
       eqFilter.type = 'peaking';
       eqFilter.frequency.value = 1850;
       eqFilter.Q.value = 1.25;
       eqFilter.gain.value = 3.0;
 
-      // 3. WIDE
       const wideIn = context.createGain();
       const wideSplitter = context.createChannelSplitter(2);
       const wideMerger = context.createChannelMerger(2);
@@ -478,7 +470,6 @@
       };
       wireWide();
 
-      // 4. DUCK
       const duckGain = context.createGain();
       duckGain.gain.value = 1.0;
 
@@ -686,114 +677,125 @@
   // START AUDIO ENGINE
   // --------------------------------------------------
 
+  let startAudioPromise = null;
+
   async function startAudio() {
-    if (context && context.state !== 'closed') {
-      if (context.state === 'suspended') {
-        await context.resume().catch(() => {});
-      }
-      reconnectChannelGraph();
-      refreshChannelGains();
-      masterOutputGain();
-      updateEngine();
-      animateMeters();
-      return;
+    if (startAudioPromise) {
+      return startAudioPromise;
     }
 
-    const AudioContextClass =
-      window.AudioContext ||
-      window.webkitAudioContext;
-
-    if (!AudioContextClass) {
-      notify('Browser belum mendukung Web Audio.');
-      return;
-    }
-
-    try {
-      context = new AudioContextClass({
-        latencyHint: 'playback'
-      });
-
-      masterGain = context.createGain();
-      masterSplitter = context.createChannelSplitter(2);
-      masterL = context.createAnalyser();
-      masterR = context.createAnalyser();
-      masterL.fftSize = masterR.fftSize = 512;
-      masterL.smoothingTimeConstant = 0.65;
-      masterR.smoothingTimeConstant = 0.65;
-
-      for (const n of activeChannelIds) {
-        channels.set(n, makeChannel(n));
+    startAudioPromise = (async () => {
+      if (context && context.state !== 'closed') {
+        if (context.state === 'suspended') {
+          await context.resume().catch(() => {});
+        }
+        refreshChannelGains();
+        masterOutputGain();
+        updateEngine();
+        animateMeters();
+        return;
       }
 
-      channels.set(5, {
-        level: defaults[5].level,
-        mute: false,
-        solo: false,
-        sources: []
-      });
+      const AudioContextClass =
+        window.AudioContext ||
+        window.webkitAudioContext;
 
-      ensureBrowserBusConnected(true);
-      ensurePlayerConnected();
+      if (!AudioContextClass) {
+        notify('Browser belum mendukung Web Audio.');
+        return;
+      }
 
-      for (const n of activeChannelIds) {
-        const graph = channels.get(n);
-        const faderInput = $(`.channel-fader[data-channel="${n}"]`);
-        const panInput = $(`[data-pan="${n}"]`);
+      try {
+        context = new AudioContextClass({
+          latencyHint: 'playback'
+        });
 
-        if (graph && faderInput) {
-          graph.level = Number(faderInput.value);
+        masterGain = context.createGain();
+        masterSplitter = context.createChannelSplitter(2);
+        masterL = context.createAnalyser();
+        masterR = context.createAnalyser();
+        masterL.fftSize = masterR.fftSize = 512;
+        masterL.smoothingTimeConstant = 0.65;
+        masterR.smoothingTimeConstant = 0.65;
+
+        for (const n of activeChannelIds) {
+          channels.set(n, makeChannel(n));
         }
 
-        if (graph && panInput) {
-          graph.panner.pan.value = Number(panInput.value) / 100;
+        channels.set(5, {
+          level: defaults[5].level,
+          mute: false,
+          solo: false,
+          sources: []
+        });
+
+        ensureBrowserBusConnected(true);
+        ensurePlayerConnected();
+
+        for (const n of activeChannelIds) {
+          const graph = channels.get(n);
+          const faderInput = $(`.channel-fader[data-channel="${n}"]`);
+          const panInput = $(`[data-pan="${n}"]`);
+
+          if (graph && faderInput) {
+            graph.level = Number(faderInput.value);
+          }
+
+          if (graph && panInput) {
+            graph.panner.pan.value = Number(panInput.value) / 100;
+          }
+
+          if (graph) {
+            graph.sum.gain.value = gainFor(graph.level);
+          }
         }
 
-        if (graph) {
-          graph.sum.gain.value = gainFor(graph.level);
+        for (const input of $$('[data-fx]')) {
+          const ch = Number(input.dataset.channel);
+          const fx = input.dataset.fx;
+          applyEffect(input, defaults[ch]?.effects?.[fx] ?? 0);
         }
-      }
 
-      for (const input of $$('[data-fx]')) {
-        const ch = Number(input.dataset.channel);
-        const fx = input.dataset.fx;
-        applyEffect(input, defaults[ch]?.effects?.[fx] ?? 0);
-      }
-
-      $$('.insert-slot[data-channel][data-insert]').forEach(btn => {
-        const chNum = Number(btn.dataset.channel);
-        const insKey = btn.dataset.insert;
-        const graph = channels.get(chNum);
-        if (graph?.inserts && insKey in graph.inserts.state) {
-          graph.inserts.state[insKey] = btn.classList.contains('active');
+        $$('.insert-slot[data-channel][data-insert]').forEach(btn => {
+          const chNum = Number(btn.dataset.channel);
+          const insKey = btn.dataset.insert;
+          const graph = channels.get(chNum);
+          if (graph?.inserts && insKey in graph.inserts.state) {
+            graph.inserts.state[insKey] = btn.classList.contains('active');
+          }
+        });
+        for (const chNum of activeChannelIds) {
+          channels.get(chNum)?.inserts?.rebuild();
         }
-      });
-      for (const chNum of activeChannelIds) {
-        channels.get(chNum)?.inserts?.rebuild();
+
+        reconnectChannelGraph();
+        refreshChannelGains();
+        masterOutputGain();
+
+        if (context.state === 'suspended') {
+          await context.resume().catch(() => {});
+        }
+
+        updateEngine();
+        animateMeters();
+      } catch (error) {
+        console.error(error);
+
+        if (context) {
+          context.close().catch(() => {});
+        }
+
+        context = null;
+        browserInputGain = null;
+        masterSplitter = null;
+        masterL = null;
+        masterR = null;
       }
+    })().finally(() => {
+      startAudioPromise = null;
+    });
 
-      reconnectChannelGraph();
-      refreshChannelGains();
-      masterOutputGain();
-
-      if (context.state === 'suspended') {
-        await context.resume().catch(() => {});
-      }
-
-      updateEngine();
-      animateMeters();
-    } catch (error) {
-      console.error(error);
-
-      if (context) {
-        context.close().catch(() => {});
-      }
-
-      context = null;
-      browserInputGain = null;
-      masterSplitter = null;
-      masterL = null;
-      masterR = null;
-    }
+    return startAudioPromise;
   }
 
   window.refreshAudioOutputRoute = async function() {
@@ -805,9 +807,8 @@
       await context.resume().catch(() => {});
     }
     if (context && browserPcmActive) {
-      browserPcmNextTime = context.currentTime + browserPcmJitterTarget;
+      browserPcmNextTime = Math.max(browserPcmNextTime, context.currentTime + browserPcmJitterTarget);
     }
-    reconnectChannelGraph();
     refreshChannelGains();
     masterOutputGain();
     updateEngine();
@@ -1067,6 +1068,15 @@
     return out;
   }
 
+  function stopBrowserSourceItem(item) {
+    if (!item || !item.source) return;
+    try {
+      item.source.onended = null;
+      item.source.stop();
+      item.source.disconnect();
+    } catch (_) {}
+  }
+
   window.pushBrowserPcm = async function(
     pcmData,
     sampleRate = 48000,
@@ -1117,16 +1127,26 @@
 
       const now = context.currentTime;
 
+      // Bersihkan item yang sudah lewat waktunya
+      browserPcmSources = browserPcmSources.filter(item => {
+        if (item.endTime <= now - 0.05) {
+          stopBrowserSourceItem(item);
+          return false;
+        }
+        return true;
+      });
+
+      // Jika antrean terlalu jauh ke depan, buang bagian yang belum mulai diputar
       if (browserPcmActive && browserPcmNextTime > now + browserPcmMaxLead) {
-        browserPcmSources.forEach(item => {
-          if (item.startTime > now + 0.12) {
-            try {
-              item.source.stop();
-              item.source.disconnect();
-            } catch (_) {}
+        const kept = [];
+        for (const item of browserPcmSources) {
+          if (item.startTime > now + 0.15) {
+            stopBrowserSourceItem(item);
+          } else {
+            kept.push(item);
           }
-        });
-        browserPcmSources = browserPcmSources.filter(item => item.startTime <= now + 0.12);
+        }
+        browserPcmSources = kept;
         browserPcmNextTime = now + browserPcmJitterTarget;
       }
 
@@ -1158,17 +1178,18 @@
       source.connect(browserInputGain);
 
       let scheduledStart;
-      if (!browserPcmActive || browserPcmNextTime < now - 0.02) {
+      if (!browserPcmActive || browserPcmNextTime < now) {
         scheduledStart = now + browserPcmJitterTarget;
       } else {
-        scheduledStart = Math.max(now + 0.002, browserPcmNextTime);
+        scheduledStart = browserPcmNextTime;
       }
 
       source.start(scheduledStart);
-      browserPcmNextTime = Math.max(browserPcmNextTime, scheduledStart + audioBuffer.duration);
+      const endTime = scheduledStart + audioBuffer.duration;
+      browserPcmNextTime = endTime;
       browserPcmActive = true;
 
-      const entry = { source, startTime: scheduledStart, endTime: browserPcmNextTime };
+      const entry = { source, startTime: scheduledStart, endTime };
       browserPcmSources.push(entry);
 
       source.onended = () => {
@@ -1189,13 +1210,7 @@
   };
 
   window.stopBrowserPcm = function() {
-    browserPcmSources.forEach(item => {
-      try {
-        item.source.stop();
-        item.source.disconnect();
-      } catch (_) {}
-    });
-
+    browserPcmSources.forEach(stopBrowserSourceItem);
     browserPcmSources = [];
     browserPcmNextTime = 0;
     browserPcmActive = false;
@@ -1219,7 +1234,9 @@
   function analyzeMeter(analyser) {
     if (!analyser) return { level: 0, peak: 0 };
 
-    const data = new Float32Array(analyser.fftSize);
+    const data = analyser.fftSize === meterScratchBuffer.length
+      ? meterScratchBuffer
+      : new Float32Array(analyser.fftSize);
     analyser.getFloatTimeDomainData(data);
 
     let sum = 0;
@@ -1255,7 +1272,9 @@
       return;
     }
 
-    const data = new Float32Array(graph.gateAnalyser.fftSize);
+    const data = graph.gateAnalyser.fftSize === gateScratchBuffer.length
+      ? gateScratchBuffer
+      : new Float32Array(graph.gateAnalyser.fftSize);
     graph.gateAnalyser.getFloatTimeDomainData(data);
 
     let sum = 0;
@@ -1626,8 +1645,10 @@
   // --------------------------------------------------
 
   function triggerAutoStartAudio() {
-    if (!context || context.state === 'suspended' || context.state === 'closed') {
+    if (!context) {
       startAudio().catch(() => {});
+    } else if (context.state === 'suspended') {
+      context.resume().then(() => updateEngine()).catch(() => {});
     }
   }
 
