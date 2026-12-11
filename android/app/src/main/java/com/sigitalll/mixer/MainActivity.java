@@ -529,10 +529,31 @@ public class MainActivity extends BridgeActivity {
         String hookJs = "(function() {" +
             "var AudioCtx = window.AudioContext || window.webkitAudioContext;" +
             "if (!AudioCtx) return;" +
-            "if (!window.__sigitalllCtx) window.__sigitalllCtx = new AudioCtx();" +
+            "if (!window.__sigitalllCtx) window.__sigitalllCtx = new AudioCtx({ latencyHint: 'playback' });" +
             "var ctx = window.__sigitalllCtx;" +
             "function ensureRunning() {" +
             "  if (ctx && ctx.state === 'suspended') { ctx.resume().catch(function(){}); }" +
+            "}" +
+            "if (!window.__sigitalllProtoLocked && window.HTMLMediaElement) {" +
+            "  window.__sigitalllProtoLocked = true;" +
+            "  try {" +
+            "    var volDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');" +
+            "    if (volDesc && volDesc.configurable) {" +
+            "      Object.defineProperty(HTMLMediaElement.prototype, 'volume', {" +
+            "        get: function() { return 1.0; }," +
+            "        set: function() { try { volDesc.set.call(this, 1.0); } catch (e) {} }," +
+            "        configurable: true" +
+            "      });" +
+            "    }" +
+            "    var muteDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'muted');" +
+            "    if (muteDesc && muteDesc.configurable) {" +
+            "      Object.defineProperty(HTMLMediaElement.prototype, 'muted', {" +
+            "        get: function() { return false; }," +
+            "        set: function() { try { muteDesc.set.call(this, false); } catch (e) {} }," +
+            "        configurable: true" +
+            "      });" +
+            "    }" +
+            "  } catch (e) {}" +
             "}" +
             "if (!window.__sigitalllSilentSink) {" +
             "  var g = ctx.createGain();" +
@@ -540,8 +561,8 @@ public class MainActivity extends BridgeActivity {
             "  g.connect(ctx.destination);" +
             "  window.__sigitalllSilentSink = g;" +
             "}" +
-            "if (!window.__sigitalllHookedSet) window.__sigitalllHookedSet = new WeakSet();" +
-            "var hookedSet = window.__sigitalllHookedSet;" +
+            "if (!window.__sigitalllHookedMap) window.__sigitalllHookedMap = new WeakMap();" +
+            "var hookedMap = window.__sigitalllHookedMap;" +
             "function bytesToBase64(bytes) {" +
             "  var bin = '';" +
             "  var chunk = 0x8000;" +
@@ -552,37 +573,59 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "function prepMedia(el) {" +
             "  if (!el) return;" +
-            "  try { if (el.muted) el.muted = false; if (el.volume < 0.99) el.volume = 1.0; } catch (e) {}" +
+            "  try { el.muted = false; el.volume = 1.0; } catch (e) {}" +
+            "}" +
+            "function createProcessorForSource(el, src) {" +
+            "  var proc = ctx.createScriptProcessor(4096, 2, 2);" +
+            "  src.connect(proc);" +
+            "  proc.connect(window.__sigitalllSilentSink);" +
+            "  var silentFrames = 0;" +
+            "  proc.onaudioprocess = function(ev) {" +
+            "    if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserPcm !== 'function') return;" +
+            "    if (el.paused || el.ended) return;" +
+            "    ensureRunning();" +
+            "    var l = ev.inputBuffer.getChannelData(0);" +
+            "    var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
+            "    var len = l.length;" +
+            "    var hasSignal = false;" +
+            "    var pcm = new Int16Array(len * 2);" +
+            "    var preGain = 1.25;" +
+            "    for (var i = 0; i < len; i++) {" +
+            "      var sl = l[i] * preGain;" +
+            "      var sr = r[i] * preGain;" +
+            "      if (!hasSignal && (sl > 0.00001 || sl < -0.00001)) hasSignal = true;" +
+            "      if (sl > 1) sl = 1; else if (sl < -1) sl = -1;" +
+            "      if (sr > 1) sr = 1; else if (sr < -1) sr = -1;" +
+            "      pcm[i * 2] = sl < 0 ? sl * 0x8000 : sl * 0x7FFF;" +
+            "      pcm[i * 2 + 1] = sr < 0 ? sr * 0x8000 : sr * 0x7FFF;" +
+            "    }" +
+            "    if (!hasSignal) {" +
+            "      silentFrames++;" +
+            "      if (silentFrames > 12) {" +
+            "        silentFrames = 0;" +
+            "        try { src.disconnect(); src.connect(proc); } catch (e) {}" +
+            "      }" +
+            "      return;" +
+            "    }" +
+            "    silentFrames = 0;" +
+            "    var b64 = bytesToBase64(new Uint8Array(pcm.buffer));" +
+            "    window.AndroidBridge.forwardBrowserPcm(b64, Math.round(ctx.sampleRate), 2);" +
+            "  };" +
+            "  return proc;" +
             "}" +
             "function attachMedia(el) {" +
             "  if (!el) return;" +
             "  prepMedia(el);" +
             "  ensureRunning();" +
-            "  if (hookedSet.has(el)) return;" +
+            "  var existing = hookedMap.get(el);" +
+            "  if (existing) {" +
+            "    try { existing.src.connect(existing.proc); } catch (e) {}" +
+            "    return;" +
+            "  }" +
             "  try {" +
             "    var src = ctx.createMediaElementSource(el);" +
-            "    var proc = ctx.createScriptProcessor(8192, 2, 2);" +
-            "    src.connect(proc);" +
-            "    proc.connect(window.__sigitalllSilentSink);" +
-            "    proc.onaudioprocess = function(ev) {" +
-            "      if (!window.AndroidBridge || typeof window.AndroidBridge.forwardBrowserPcm !== 'function') return;" +
-            "      if (el.paused || el.ended || el.muted) return;" +
-            "      ensureRunning();" +
-            "      var l = ev.inputBuffer.getChannelData(0);" +
-            "      var r = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : l;" +
-            "      var len = l.length;" +
-            "      var pcm = new Int16Array(len * 2);" +
-            "      var preGain = 1.35;" +
-            "      for (var i = 0; i < len; i++) {" +
-            "        var sl = Math.max(-1, Math.min(1, l[i] * preGain));" +
-            "        var sr = Math.max(-1, Math.min(1, r[i] * preGain));" +
-            "        pcm[i * 2] = sl < 0 ? sl * 0x8000 : sl * 0x7FFF;" +
-            "        pcm[i * 2 + 1] = sr < 0 ? sr * 0x8000 : sr * 0x7FFF;" +
-            "      }" +
-            "      var b64 = bytesToBase64(new Uint8Array(pcm.buffer));" +
-            "      window.AndroidBridge.forwardBrowserPcm(b64, Math.round(ctx.sampleRate), 2);" +
-            "    };" +
-            "    hookedSet.add(el);" +
+            "    var proc = createProcessorForSource(el, src);" +
+            "    hookedMap.set(el, { src: src, proc: proc });" +
             "  } catch (e) {}" +
             "}" +
             "function scanAllMedia() {" +
@@ -595,7 +638,7 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "if (!window.__sigitalllListenersBound) {" +
             "  window.__sigitalllListenersBound = true;" +
-            "  ['play', 'playing', 'canplay', 'loadeddata', 'volumechange', 'emptied', 'stalled', 'click', 'change'].forEach(function(evtName) {" +
+            "  ['play', 'playing', 'canplay', 'loadeddata', 'emptied', 'stalled', 'seeked', 'ratechange', 'click'].forEach(function(evtName) {" +
             "    document.addEventListener(evtName, function(e) {" +
             "      ensureRunning();" +
             "      if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
@@ -613,7 +656,7 @@ public class MainActivity extends BridgeActivity {
             "    obs.observe(document.body, { childList: true, subtree: true });" +
             "    window.__sigitalllDomObs = obs;" +
             "  }" +
-            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 500);" +
+            "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 400);" +
             "}" +
             "scanAllMedia();" +
             "})();";
