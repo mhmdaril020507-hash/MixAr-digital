@@ -42,8 +42,8 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.42;
-  const browserPcmMaxLead = 2.2;
+  const browserPcmJitterTarget = 0.26;
+  const browserPcmMaxLead = 1.6;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -1126,6 +1126,10 @@
       }
 
       const now = context.currentTime;
+
+      if (Math.abs(browserInputGain.gain.value - browserSourceLevel) > 0.01) {
+        browserInputGain.gain.setTargetAtTime(browserSourceLevel, now, 0.01);
+      }
 
       browserPcmSources = browserPcmSources.filter(item => {
         if (item.endTime <= now - 0.05) {
