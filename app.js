@@ -38,12 +38,12 @@
 
   // Bus khusus Channel 3 (Browser / Stream)
   let browserInputGain = null;
-  let browserSourceLevel = 1.0;
+  let browserSourceLevel = 1.5;
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.22;
-  const browserPcmMaxLead = 1.6;
+  const browserPcmJitterTarget = 0.28;
+  const browserPcmMaxLead = 2.5;
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -1025,7 +1025,7 @@
 
   window.setBrowserSourceLevel = function(value01) {
     const raw = Number(value01);
-    const safeLevel = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 1.0;
+    const safeLevel = Number.isFinite(raw) ? Math.max(0, Math.min(2.5, raw)) : 1.5;
     browserSourceLevel = safeLevel;
 
     if (browserInputGain && context) {
@@ -1117,17 +1117,16 @@
 
       const now = context.currentTime;
 
-      // Jika antrean terlalu jauh ke depan, pangkas sisa antrean yang belum diputar agar tidak delay menumpuk
       if (browserPcmActive && browserPcmNextTime > now + browserPcmMaxLead) {
         browserPcmSources.forEach(item => {
-          if (item.startTime > now + 0.05) {
+          if (item.startTime > now + 0.12) {
             try {
               item.source.stop();
               item.source.disconnect();
             } catch (_) {}
           }
         });
-        browserPcmSources = browserPcmSources.filter(item => item.startTime <= now + 0.05);
+        browserPcmSources = browserPcmSources.filter(item => item.startTime <= now + 0.12);
         browserPcmNextTime = now + browserPcmJitterTarget;
       }
 
@@ -1143,8 +1142,7 @@
         const raw = new Float32Array(frameCount);
         for (let i = 0; i < frameCount; i++) {
           const val = int16Samples[i * chCount + ch] || 0;
-          const norm = val < 0 ? val / 32768 : val / 32767;
-          raw[i] = Math.max(-1, Math.min(1, norm));
+          raw[i] = Math.max(-1, Math.min(1, val / 32768));
         }
         rawChannels.push(resampleChannelLinear(raw, rate, targetRate));
       }
@@ -1152,16 +1150,7 @@
       const outFrames = rawChannels[0].length;
       const audioBuffer = context.createBuffer(chCount, outFrames, targetRate);
       for (let ch = 0; ch < chCount; ch++) {
-        const data = audioBuffer.getChannelData(ch);
-        data.set(rawChannels[ch]);
-        // Fade-in/fade-out mikro 16 sampel untuk mencegah klik pada batas chunk
-        const edge = Math.min(16, Math.floor(outFrames / 4));
-        for (let e = 0; e < edge; e++) {
-          const rampIn = e / edge;
-          const rampOut = e / edge;
-          data[e] *= rampIn;
-          data[outFrames - 1 - e] *= rampOut;
-        }
+        audioBuffer.getChannelData(ch).set(rawChannels[ch]);
       }
 
       const source = context.createBufferSource();
@@ -1169,14 +1158,14 @@
       source.connect(browserInputGain);
 
       let scheduledStart;
-      if (!browserPcmActive || browserPcmNextTime < now - 0.03) {
+      if (!browserPcmActive || browserPcmNextTime < now - 0.02) {
         scheduledStart = now + browserPcmJitterTarget;
       } else {
-        scheduledStart = Math.max(now + 0.005, browserPcmNextTime);
+        scheduledStart = Math.max(now + 0.002, browserPcmNextTime);
       }
 
       source.start(scheduledStart);
-      browserPcmNextTime = scheduledStart + audioBuffer.duration;
+      browserPcmNextTime = Math.max(browserPcmNextTime, scheduledStart + audioBuffer.duration);
       browserPcmActive = true;
 
       const entry = { source, startTime: scheduledStart, endTime: browserPcmNextTime };
@@ -1714,7 +1703,7 @@
     }
 
     currentDuckDepth = 0;
-    window.setBrowserSourceLevel(1.0);
+    window.setBrowserSourceLevel(1.5);
     refreshChannelGains();
     masterOutputGain();
 
