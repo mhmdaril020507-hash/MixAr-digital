@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -13,7 +14,7 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 
-public class MediaCaptureService extends android.app.Service {
+public class MediaCaptureService extends Service {
 
     private static final String TAG = "MediaCaptureService";
     public static final String ACTION_STOP = "com.sigitalll.mixer.action.STOP_MEDIA_CAPTURE";
@@ -32,8 +33,7 @@ public class MediaCaptureService extends android.app.Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            isForegroundStarted = false;
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            stopForegroundService();
             stopSelfResult(startId);
             return START_NOT_STICKY;
         }
@@ -69,21 +69,28 @@ public class MediaCaptureService extends android.app.Service {
             .build();
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                );
-            } else {
-                startForeground(NOTIFICATION_ID, notification);
-            }
+            int foregroundType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                : 0;
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                foregroundType
+            );
             isForegroundStarted = true;
-        } catch (SecurityException ex) {
-            Log.e(TAG, "Gagal memulai foreground service media projection", ex);
+        } catch (Exception ex) {
+            Log.e(TAG, "Gagal memulai foreground service media playback", ex);
             isForegroundStarted = false;
             stopSelf();
         }
+    }
+
+    private void stopForegroundService() {
+        isForegroundStarted = false;
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        } catch (Exception ignored) {}
     }
 
     private void createNotificationChannel() {
@@ -102,8 +109,7 @@ public class MediaCaptureService extends android.app.Service {
 
     @Override
     public void onDestroy() {
-        isForegroundStarted = false;
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        stopForegroundService();
         super.onDestroy();
     }
 
