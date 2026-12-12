@@ -467,6 +467,7 @@
   function adjustShortcutKey(delta) {
     shortcutKeyOffset = Math.max(-12, Math.min(12, shortcutKeyOffset + delta));
     updateKeyResetLabel();
+    hooks.onShortcutKeyChange?.(shortcutKeyOffset);
     notify(`Key shift: ${shortcutKeyOffset > 0 ? `+${shortcutKeyOffset}` : shortcutKeyOffset}`);
   }
 
@@ -523,6 +524,7 @@
     $('#shortcutKeyReset')?.addEventListener('click', () => {
       shortcutKeyOffset = 0;
       updateKeyResetLabel();
+      hooks.onShortcutKeyChange?.(shortcutKeyOffset);
       notify('Key shift direset ke 0.');
     });
 
@@ -539,6 +541,7 @@
   hooks.resetShortcutKeyOffset = () => {
     shortcutKeyOffset = 0;
     updateKeyResetLabel();
+    hooks.onShortcutKeyChange?.(shortcutKeyOffset);
   };
   hooks.closeBottomLabelEditor = closeBottomLabelEditor;
 
