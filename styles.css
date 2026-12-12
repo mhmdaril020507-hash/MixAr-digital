@@ -39,6 +39,11 @@ body {
   font-family: var(--sans);
 }
 
+:where(button, [role="button"], input, select, .knob-control, .fader-cap):focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
 /* ========================================================================== */
 /* APP SHELL & TOPBAR                                                         */
 /* ========================================================================== */
@@ -158,15 +163,19 @@ body {
   box-shadow: 0 0 8px rgba(199, 250, 84, 0.7);
 }
 
+.icon-button,
+.icon-btn {
+  border: 1px solid var(--line);
+  color: #e4e8ec;
+  cursor: pointer;
+}
+
 .icon-button {
   height: 24px;
   width: 24px;
-  border: 1px solid var(--line);
   border-radius: 50%;
-  color: #e4e8ec;
   background: var(--panel-mid);
   font: 500 11.5px var(--mono);
-  cursor: pointer;
 }
 
 .icon-button:hover {
@@ -219,181 +228,6 @@ body {
 }
 
 /* ========================================================================== */
-/* AUDIO SETTINGS & STATUS DIALOG                                             */
-/* ========================================================================== */
-.audio-subtitle {
-  display: block;
-  font-size: 11px;
-  color: #9aa4b2;
-  margin-top: 2px;
-}
-
-.audio-usb-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  background: #1c2027;
-  border: 1px solid #343b46;
-  border-radius: 8px;
-  margin-bottom: 8px;
-}
-
-.audio-usb-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.audio-usb-meta strong {
-  font-size: 13px;
-  color: #f3f5f7;
-}
-
-.audio-usb-meta small {
-  font: 10px var(--mono);
-  color: #aeb8c4;
-  line-height: 1.35;
-  word-break: break-word;
-}
-
-.switch-toggle {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.switch-toggle input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.switch-slider {
-  position: absolute;
-  inset: 0;
-  background: #343b46;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.switch-slider::before {
-  content: '';
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  left: 3px;
-  top: 3px;
-  border-radius: 50%;
-  background: #ffffff;
-  transition: transform 0.15s ease;
-}
-
-.switch-toggle input:checked + .switch-slider {
-  background: #36b37e;
-}
-
-.switch-toggle input:checked + .switch-slider::before {
-  transform: translateX(18px);
-}
-
-.buffer-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.buffer-btn {
-  height: 32px;
-  background: #1c2027;
-  border: 1px solid #343b46;
-  border-radius: 6px;
-  color: #e6edf3;
-  font: 600 11px var(--mono);
-  cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.buffer-btn:hover {
-  border-color: #6b7686;
-}
-
-.buffer-btn.active {
-  background: #2f6fed;
-  border-color: #5b8ff7;
-  color: #ffffff;
-}
-
-.audio-buffer-readout {
-  margin-top: 8px;
-  text-align: center;
-  font: 500 11px var(--mono);
-  color: #5bd6cf;
-}
-
-.audio-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.audio-stat-box {
-  padding: 10px 8px;
-  background: #1c2027;
-  border: 1px solid #343b46;
-  border-radius: 8px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.audio-stat-box strong {
-  font: 700 13px var(--mono);
-  color: #5bd6cf;
-}
-
-.audio-stat-box span {
-  font-size: 10px;
-  color: #aeb8c4;
-}
-
-.audio-hint-note {
-  margin: 8px 0 0;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #9aa4b2;
-}
-
-.audio-latency-test {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid #262b33;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.audio-latency-test strong {
-  display: block;
-  font-size: 12px;
-  color: #f3f5f7;
-}
-
-.audio-latency-test small {
-  display: block;
-  font-size: 10.5px;
-  color: #aeb8c4;
-  margin-top: 2px;
-}
-
-/* ========================================================================== */
 /* INTRO & MASTER CARD                                                        */
 /* ========================================================================== */
 .intro-row {
@@ -426,7 +260,7 @@ h1 {
   font-size: 22px;
   line-height: 1.15;
   letter-spacing: -1.2px;
-  margin: 2px 0 2px;
+  margin: 2px 0;
   font-weight: 700;
 }
 
@@ -553,8 +387,7 @@ h1 span {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  margin-top: 0;
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .console-topline {
@@ -665,7 +498,6 @@ h1 span {
   border-right: none;
 }
 
-/* Warna border horizontal yang bisa disesuaikan per jenis channel */
 .channel-strip.mic-strip {
   --strip-divider: rgba(199, 250, 84, 0.28);
 }
@@ -745,7 +577,6 @@ h1 span {
   pointer-events: none;
 }
 
-/* Card judul statis tanpa fitur ganti nama */
 .channel-title-card {
   width: 100%;
   height: 28px;
@@ -837,7 +668,6 @@ h1 span {
   flex-direction: column;
 }
 
-/* Tinggi INSERT dikunci seragam agar garis SENDS di semua channel sejajar */
 .card-insert {
   flex: 0 0 var(--insert-row-height);
   height: var(--insert-row-height);
@@ -852,7 +682,6 @@ h1 span {
   gap: 6px;
 }
 
-/* Pertemuan INSERT dan SENDS tetap memiliki garis pemisah horizontal yang jelas */
 .card-insert + .card-sends {
   border-top: 1px solid var(--strip-divider);
 }
@@ -884,19 +713,17 @@ h1 span {
 }
 
 .channel-bottom-label {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 7px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
   text-align: center;
-  font: 700 9px var(--mono);
-  letter-spacing: 0.4px;
-  color: #eef1f4;
-  background: var(--panel-mid);
-  border-top: 1px solid var(--strip-divider);
-  border-bottom: 1px solid var(--strip-divider);
-  cursor: default;
-  user-select: none;
-  -webkit-user-select: none;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+  box-sizing: border-box;
 }
 
 .channel-box-header {
@@ -912,115 +739,6 @@ h1 span {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #cfd7e0;
-}
-
-/* ========================================================================== */
-/* BOTTOM DOCK BAR & SHORTCUT PANEL                                           */
-/* ========================================================================== */
-.channel-bottom-dock {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-  padding: 6px 8px;
-  background: #1a1d22;
-  border-top: 1px solid var(--line, #434952);
-  width: 100%;
-  flex-shrink: 0;
-  margin-top: auto;
-}
-
-.dock-tab-btn {
-  min-height: 30px;
-  padding: 0 8px;
-  border: 1px solid #3c424b;
-  border-radius: 3px;
-  background: #2b2f36;
-  color: #e4e9f0;
-  font: 600 10px/1 var(--sans, system-ui, sans-serif);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.dock-tab-btn:hover {
-  border-color: #6b7482;
-  background: #333841;
-}
-
-.dock-tab-btn.active {
-  background: #3a86ff;
-  border-color: #5ea0ff;
-  color: #ffffff;
-}
-
-.dock-tab-icon {
-  font-size: 8px;
-  line-height: 1;
-}
-
-.dock-tab-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.app-shell.mixer-hidden .channel-grid {
-  display: none;
-}
-
-.quick-shortcut-panel {
-  width: 100%;
-  padding: 8px;
-  background: #181b20;
-  border-top: 1px solid var(--line, #434952);
-  flex-shrink: 0;
-}
-
-.shortcut-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.shortcut-btn {
-  min-height: 46px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #48505a;
-  background: #22262d;
-  color: #f0f4f8;
-  font: 600 11px/1.2 var(--sans, system-ui, sans-serif);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.shortcut-btn small {
-  font: 500 9.5px/1 var(--mono, monospace);
-  color: #b7c0ca;
-  margin-top: 2px;
-}
-
-.shortcut-btn:hover {
-  border-color: #7c8796;
-  background: #2b3039;
-}
-
-.shortcut-btn.active {
-  background: #4e2222;
-  border-color: #d9534f;
-  color: #ffd6d6;
 }
 
 /* ========================================================================== */
@@ -1245,7 +963,7 @@ h1 span {
   padding: 0;
   background: transparent;
   border: none;
-  border-radius: 0;
+  border-radius: 2px;
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
@@ -1642,9 +1360,8 @@ h1 span {
   background: #f3d06b;
 }
 
-/* Agar teks output tidak tertimpa background fill */
-.channel-strip .pan-header output {
-  background: transparent !important;
+.channel-strip .pan-box .pan-header output {
+  background: transparent;
 }
 
 .master-strip .master-fader-area {
@@ -1675,7 +1392,6 @@ h1 span {
   flex-direction: column;
 }
 
-/* Teks output fader: mirip gaya Arrow namun sedikit lebih kecil */
 .fader-readout {
   display: flex;
   justify-content: center;
@@ -1715,7 +1431,6 @@ h1 span {
   background-repeat: no-repeat;
 }
 
-/* Teks skala di kiri fader dirapikan agar tidak mepet tepi kiri maupun rel fader */
 .fader-scale {
   position: absolute;
   top: 0;
@@ -1791,24 +1506,24 @@ h1 span {
   position: absolute;
   z-index: 5;
   left: calc(50% + 9px);
-  top: calc((100 - var(--fader, 100)) * 1% - 16px);
+  top: calc((100 - var(--fader, 100)) * 1% - 18.5px);
   transform: translateX(-50%);
   width: 24px;
   height: 37px;
-  border-radius: 0;
+  border-radius: 2px;
   background:
     linear-gradient(
       180deg,
       transparent 0%,
-      transparent 50%,
-      #ffffff 55%,
-      #ffffff 50%,
-      #ffffff 50%,
-      transparent 50%
+      transparent 48%,
+      #ffffff 48%,
+      #ffffff 52%,
+      transparent 52%,
+      transparent 100%
     ),
     repeating-linear-gradient(
       180deg,
-      #545a62 0,
+      #545a62 0px,
       #2d3238 2px,
       #16191d 5px,
       #3b4149 6px
@@ -1837,7 +1552,6 @@ h1 span {
   font-weight: 700;
 }
 
-/* Indikator meter sejajar penuh dengan tinggi track fader (offset = .fader-readout 14px + margin 4px) */
 .meter-area {
   width: 18px;
   height: calc(100% - 18px);
@@ -2156,7 +1870,7 @@ h1 span {
 }
 
 /* ========================================================================== */
-/* TOAST & DIALOG                                                             */
+/* TOAST, DIALOG & SETTINGS                                                 */
 /* ========================================================================== */
 .toast {
   position: fixed;
@@ -2261,38 +1975,6 @@ dialog .dialog-note {
   cursor: pointer;
 }
 
-@media (max-width: 900px) {
-  .shortcut-hint {
-    display: none;
-  }
-
-  .intro-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .master-card {
-    min-width: 0;
-    width: 100%;
-  }
-}
-
-@media (max-width: 560px) {
-  .app-shell {
-    padding: 0;
-  }
-
-  .channel-grid {
-    grid-template-columns: repeat(11, minmax(102px, 1fr));
-  }
-
-  .channel-strip {
-    min-width: 102px;
-    padding: 0;
-  }
-}
-
 .settings-dialog {
   border: 1px solid #2e343d;
   border-radius: 12px;
@@ -2392,7 +2074,6 @@ dialog .dialog-note {
   border-radius: 6px;
   padding: 7px 12px;
   font-size: 12px;
-  cursor: pointer;
 }
 
 .preset-btn.danger {
@@ -2405,4 +2086,44 @@ dialog .dialog-note {
   color: #111418;
   border-color: #c7fa54;
   font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .shortcut-hint {
+    display: none;
+  }
+
+  .intro-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .master-card {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .app-shell {
+    padding: 0;
+  }
+
+  .channel-grid {
+    grid-template-columns: repeat(11, minmax(102px, 1fr));
+  }
+
+  .channel-strip {
+    min-width: 102px;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
