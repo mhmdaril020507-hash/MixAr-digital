@@ -195,6 +195,12 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        notifyNativeUsbDevicesChanged();
+    }
+
     private SharedPreferences getNativePrefs() {
         return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
@@ -442,6 +448,9 @@ public class MainActivity extends BridgeActivity {
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         urlInput.setBackgroundColor(Color.parseColor("#292c30"));
         urlInput.setPadding(dp(10), 0, dp(10), 0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            urlInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
 
         btnDesktopMode = makeNavButton("PC", 10f);
         btnDesktopMode.setTextColor(Color.parseColor("#9aa0a6"));
@@ -1094,6 +1103,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        pendingWebPermissionRequest = null;
         if (audioManager != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && audioDeviceCallback != null) {
                 audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
@@ -1110,6 +1120,11 @@ public class MainActivity extends BridgeActivity {
                     null
                 );
                 browserWebView.stopLoading();
+                ViewGroup parent = (ViewGroup) browserWebView.getParent();
+                if (parent != null) {
+                    parent.removeView(browserWebView);
+                }
+                browserWebView.removeAllViews();
                 browserWebView.destroy();
             } catch (Exception ignored) {}
             browserWebView = null;
