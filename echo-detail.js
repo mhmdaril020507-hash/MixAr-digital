@@ -32,10 +32,10 @@
     if (!dsp) return;
     const cfg = getChannelConfig(activeChannelId);
     const now = dsp.audioCtx.currentTime;
-    const tL = cfg.delayTime / 1000;
-    const tR = Math.min(1.95, (cfg.delayTime + cfg.stereoSpread) / 1000);
-    const fb = cfg.enabled ? Math.min(0.88, cfg.feedback / 100) : 0;
-    const wet = cfg.enabled ? cfg.wetMix / 100 : 0;
+    const tL = Math.max(0.005, Math.min(1.95, cfg.delayTime / 1000));
+    const tR = Math.max(0.005, Math.min(1.95, (cfg.delayTime + cfg.stereoSpread) / 1000));
+    const fb = cfg.enabled ? Math.max(0, Math.min(0.88, cfg.feedback / 100)) : 0;
+    const wet = cfg.enabled ? Math.max(0, Math.min(1, cfg.wetMix / 100)) : 0;
 
     dsp.delayL.delayTime.setTargetAtTime(tL, now, 0.02);
     dsp.delayR.delayTime.setTargetAtTime(tR, now, 0.02);
@@ -45,8 +45,11 @@
     dsp.hpf.frequency.setTargetAtTime(cfg.highPass, now, 0.02);
     dsp.wetGain.gain.setTargetAtTime(wet, now, 0.02);
 
-    dsp.fbL.disconnect();
-    dsp.fbR.disconnect();
+    try {
+      dsp.fbL.disconnect();
+      dsp.fbR.disconnect();
+    } catch (_) {}
+
     if (cfg.pingPong) {
       dsp.fbL.connect(dsp.delayR);
       dsp.fbR.connect(dsp.delayL);
@@ -81,7 +84,7 @@
     setKnobVisual(knobEl, clamped);
 
     const readout = document.getElementById('val-' + param);
-    if (readout) readout.textContent = clamped + ' ' + unit;
+    if (readout) readout.textContent = unit ? `${clamped} ${unit}` : `${clamped}`;
 
     syncEchoDsp();
   }
@@ -130,6 +133,12 @@
   function openEchoDetail(knobEl) {
     const panel = document.getElementById('echoDetailPanel');
     if (!panel) return;
+
+    const padPanel = document.getElementById('padDetailPanel');
+    if (padPanel && padPanel.classList.contains('is-open')) {
+      padPanel.classList.remove('is-open');
+      padPanel.setAttribute('aria-hidden', 'true');
+    }
 
     const chId =
       knobEl?.dataset.channel ||
@@ -220,7 +229,7 @@
 
   document.addEventListener('pointermove', (e) => {
     if (!activeChannelKnob) return;
-    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) {
+    if (Math.hypot(e.clientX - downX, e.clientY - downY) > 8) {
       didDrag = true;
     }
   }, true);
@@ -299,6 +308,7 @@
     lpf.type = 'lowpass';
     hpf.type = 'highpass';
 
+    // Jalur input -> HPF -> LPF -> Delay L/R -> Merger -> Wet Gain -> Output
     inputNode.connect(hpf);
     hpf.connect(lpf);
     lpf.connect(delayL);
