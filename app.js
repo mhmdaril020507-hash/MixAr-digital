@@ -19,6 +19,23 @@
     5: { level: 82 }
   };
 
+  const usbState = {
+    directUsb: true,
+    connected: false,
+    deviceId: '',
+    preferredDeviceId: '',
+    sampleRateOverride: 'auto',
+    label: 'Belum ada interface USB',
+    devices: [],
+    stream: null,
+    sourceNode: null,
+    splitterNode: null,
+    bufferSamples: 128,
+    autoBuffer: false,
+    dropouts: 0,
+    refreshTimer: 0
+  };
+
   let context = null;
   let masterGain = null;
   let masterSplitter = null;
@@ -66,13 +83,13 @@
   let browserPcmJitterTarget = Number(initialMixerSettings.jitterPreset) || 0.45;
   let mixerAutoResumeEnabled = initialMixerSettings.autoResume !== false;
 
-  window.setBrowserJitterPreset = function(seconds) {
+  window.setBrowserJitterPreset = function (seconds) {
     const val = Number(seconds);
     if (!Number.isFinite(val) || val <= 0) return;
     browserPcmJitterTarget = Math.max(0.05, Math.min(2.0, val));
   };
 
-  window.setMixerAutoResume = function(enabled) {
+  window.setMixerAutoResume = function (enabled) {
     mixerAutoResumeEnabled = Boolean(enabled);
   };
 
@@ -1451,7 +1468,7 @@
     return startAudioPromise;
   }
 
-  window.refreshAudioOutputRoute = async function() {
+  window.refreshAudioOutputRoute = async function () {
     if (!context || context.state === 'closed') {
       await startAudio();
       return;
@@ -1562,7 +1579,7 @@
     setFader(number, numVal);
   }
 
-  window.syncChannel3FromBrowserVolume = function(vol01) {
+  window.syncChannel3FromBrowserVolume = function (vol01) {
     if (isSyncingCh3Browser) return;
     isSyncingCh3Browser = true;
     try {
@@ -1730,7 +1747,7 @@
   // BROWSER SOURCE LEVEL & PCM RECEIVER (KHUSUS CHANNEL 3)
   // --------------------------------------------------
 
-  window.setBrowserSourceLevel = function(value01) {
+  window.setBrowserSourceLevel = function (value01) {
     const raw = Number(value01);
     const safeLevel = Number.isFinite(raw) ? Math.max(0, Math.min(2.5, raw)) : 1.5;
     browserSourceLevel = safeLevel;
@@ -1783,7 +1800,7 @@
     } catch (_) {}
   }
 
-  window.pushBrowserPcm = async function(
+  window.pushBrowserPcm = async function (
     pcmData,
     sampleRate = 48000,
     channelCount = 2
@@ -1845,7 +1862,6 @@
         return true;
       });
 
-      // Cegah penumpukan antrean berlebihan jika terjadi lonjakan paket
       while (browserPcmSources.length > 24) {
         const oldest = browserPcmSources.shift();
         stopBrowserSourceItem(oldest);
@@ -1910,7 +1926,7 @@
     }
   };
 
-  window.stopBrowserPcm = function() {
+  window.stopBrowserPcm = function () {
     browserPcmSources.forEach(stopBrowserSourceItem);
     browserPcmSources = [];
     browserPcmNextTime = 0;
@@ -2402,23 +2418,6 @@
   // USB INTERFACE ROUTING (IN 1 / IN 2) + GUEST POWER + AUDIO MODAL
   // --------------------------------------------------
 
-  const usbState = {
-    directUsb: true,
-    connected: false,
-    deviceId: '',
-    preferredDeviceId: '',
-    sampleRateOverride: 'auto',
-    label: 'Belum ada interface USB',
-    devices: [],
-    stream: null,
-    sourceNode: null,
-    splitterNode: null,
-    bufferSamples: 128,
-    autoBuffer: false,
-    dropouts: 0,
-    refreshTimer: 0
-  };
-
   function findUsbAudioInput(inputs) {
     if (!Array.isArray(inputs) || inputs.length === 0) return null;
     if (usbState.preferredDeviceId) {
@@ -2475,7 +2474,6 @@
       usbState.splitterNode.disconnect();
     } catch (_) {}
 
-    // Channel 0 = In 1 (Left), Channel 1 = In 2 (Right)
     if (activeInputRoute === '1') {
       usbState.splitterNode.connect(ch1.input, 0);
     } else if (activeInputRoute === '2') {
@@ -2635,7 +2633,14 @@
     }, 180);
   }
 
-  // Hubungkan tombol Guest ON/OFF (Channel 11) langsung ke engine mic Channel 11
+  function setGuestPowerButtonState(ch, isOn) {
+    $$(`.guest-power-btn[data-guest-toggle="${ch}"]`).forEach(btn => {
+      btn.classList.toggle('active', Boolean(isOn));
+      btn.textContent = isOn ? 'ON' : 'OFF';
+      btn.setAttribute('aria-pressed', String(Boolean(isOn)));
+    });
+  }
+
   $$('.guest-power-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const ch = Number(btn.dataset.guestToggle || 11);
@@ -2651,14 +2656,10 @@
           await connectMic(ch);
         }
         const isNowConnected = Boolean(channels.get(ch)?.sources?.some(item => item.kind === 'mic'));
-        btn.classList.toggle('active', isNowConnected);
-        btn.textContent = isNowConnected ? 'ON' : 'OFF';
-        btn.setAttribute('aria-pressed', String(isNowConnected));
+        setGuestPowerButtonState(ch, isNowConnected);
       } else {
         disconnectChannelMic(ch);
-        btn.classList.remove('active');
-        btn.textContent = 'OFF';
-        btn.setAttribute('aria-pressed', 'false');
+        setGuestPowerButtonState(ch, false);
         notify('Jalur Guest dimatikan.');
       }
     });
@@ -2713,7 +2714,7 @@
     }
   }
 
-  window.onNativeUsbAudioChanged = function(info) {
+  window.onNativeUsbAudioChanged = function (info) {
     if (!info) return;
     const specEl = $('#audioDirectUsbSpec');
     const srEl = $('#audioSampleRateVal');
@@ -2792,7 +2793,6 @@
       const autoToggle = $('#audioAutoBufferToggle');
       if (autoToggle) autoToggle.checked = false;
 
-      // Sesuaikan target jitter browser agar ikut selaras dengan buffer
       const rate = context?.sampleRate || 48000;
       browserPcmJitterTarget = Math.max(0.08, Math.min(1.0, (usbState.bufferSamples / rate) * 8));
       syncAudioDialogUI();
@@ -2841,22 +2841,21 @@
     }, 620);
   });
 
-  // Dengarkan hotplug perangkat USB secara otomatis
   navigator.mediaDevices?.addEventListener?.('devicechange', () => {
     scheduleUsbSync(usbState.directUsb);
   });
 
-  document.addEventListener('pointerdown', () => {
-    if (usbState.directUsb && !usbState.connected) {
-      scheduleUsbSync(true);
+  function resumeContextIfSuspended() {
+    if (context && context.state === 'suspended') {
+      context.resume().catch(() => {});
     }
-  }, { passive: true });
+  }
 
   // --------------------------------------------------
   // EXPORT / IMPORT MIXER STATE
   // --------------------------------------------------
 
-  window.exportMixerState = function() {
+  window.exportMixerState = function () {
     const snapshot = {
       version: 1,
       inputRoute: activeInputRoute,
@@ -2881,7 +2880,7 @@
     return snapshot;
   };
 
-  window.importMixerState = function(snapshot) {
+  window.importMixerState = function (snapshot) {
     if (!snapshot || typeof snapshot !== 'object') return false;
 
     if (snapshot.inputRoute && ['1', '2', '1+2'].includes(snapshot.inputRoute)) {
@@ -2956,8 +2955,8 @@
     triggerAutoStartAudio();
   }
 
-  document.addEventListener('pointerdown', triggerAutoStartAudio, { passive: true });
-  document.addEventListener('touchstart', triggerAutoStartAudio, { passive: true });
+  document.addEventListener('pointerdown', resumeContextIfSuspended, { passive: true });
+  document.addEventListener('touchstart', resumeContextIfSuspended, { passive: true });
 
   $('#audioStart')?.addEventListener('click', startAudio);
 
@@ -2969,6 +2968,11 @@
     stopPadPlayback();
     setMixerHiddenState(false);
     shortcutKeyOffset = 0;
+
+    for (const ch of micChannelIds) {
+      disconnectChannelMic(ch);
+    }
+    setGuestPowerButtonState(11, false);
 
     activeInputRoute = '1';
     $$('.input-target-select').forEach(sel => {
@@ -3039,16 +3043,9 @@
     notify('Semua level dan efek dikembalikan ke pengaturan awal.');
   });
 
-  // Aktifkan interaksi fader HANYA melalui kepala fader (.fader-cap)
   initCapOnlyFaders();
-
-  // Aktifkan pemilih target input (In 1 / In 2 / In 1+2)
   initInputTargetSelects();
-
-  // Aktifkan bottom dock bar + ganti nama & warna BG saat klik dua kali (khusus channel)
   initBottomDockAndLabels();
-
-  // Aktifkan toggle Hide / Show halaman mixer + panel shortcut kontrol cepat
   initBottomHideToggle();
 
   $$('.channel-strip[data-channel] [data-pan], [data-pan]').forEach(input => {
@@ -3085,8 +3082,7 @@
     });
 
     wrap?.addEventListener('pointermove', e => {
-      if (activePointerId !== e.pointerId) return;
-      setPanFromClientX(e.clientX);
+      if (activePointerId === e.pointerId) setPanFromClientX(e.clientX);
     });
 
     const releasePan = e => {
@@ -3359,6 +3355,7 @@
   });
 
   window.addEventListener('pagehide', () => {
+    clearTimeout(usbState.refreshTimer);
     closeBottomLabelEditor();
     window.stopBrowserPcm();
     stopPadPlayback();
