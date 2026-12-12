@@ -6,7 +6,7 @@
     android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#14171c"
+    android:background="#0d0f12"
     android:fitsSystemWindows="true"
     tools:context=".MainActivity">
 
@@ -15,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="#14171c">
+        android:background="#0d0f12">
 
         <!-- Progress bar pemuatan WebView / browser -->
         <ProgressBar
@@ -35,7 +35,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="#14171c"
+            android:background="#0d0f12"
             android:overScrollMode="never" />
 
         <!-- Panel browser split-screen (dikontrol secara dinamis dari MainActivity / setSplitWeight) -->
@@ -48,18 +48,20 @@
             android:background="#181c22"
             android:visibility="gone">
 
-            <!-- Pemisah horizontal tipis -->
+            <!-- Pemisah horizontal untuk drag tinggi split-screen -->
             <View
                 android:id="@+id/splitDivider"
                 android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#343b46" />
+                android:layout_height="14dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="#1f2329" />
 
             <!-- Toolbar navigasi browser -->
             <LinearLayout
                 android:id="@+id/browserToolbar"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="42dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:paddingStart="6dp"
@@ -68,56 +70,57 @@
 
                 <ImageButton
                     android:id="@+id/btnBrowserHome"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Beranda"
+                    android:contentDescription="Beranda browser"
                     android:src="@android:drawable/ic_menu_compass"
                     app:tint="#c7fa54" />
 
                 <ImageButton
                     android:id="@+id/btnBrowserBack"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Kembali"
+                    android:contentDescription="Kembali ke halaman sebelumnya"
                     android:src="@android:drawable/ic_media_previous"
                     app:tint="#e6edf3" />
 
                 <ImageButton
                     android:id="@+id/btnBrowserReload"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Muat ulang"
+                    android:contentDescription="Muat ulang halaman"
                     android:src="@android:drawable/ic_popup_sync"
                     app:tint="#e6edf3" />
 
                 <EditText
                     android:id="@+id/browserUrlInput"
                     android:layout_width="0dp"
-                    android:layout_height="30dp"
+                    android:layout_height="32dp"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:layout_marginEnd="6dp"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:background="#14171c"
-                    android:hint="Masukkan URL atau kata kunci..."
+                    android:hint="Cari atau ketik URL..."
                     android:textColor="#f3f5f7"
                     android:textColorHint="#7e8794"
                     android:textSize="12sp"
                     android:fontFamily="monospace"
                     android:singleLine="true"
                     android:imeOptions="actionGo"
-                    android:inputType="textUri" />
+                    android:inputType="textUri"
+                    android:autofillHints="none" />
 
                 <ImageButton
                     android:id="@+id/btnBrowserClose"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Tutup browser"
+                    android:contentDescription="Tutup panel browser"
                     android:src="@android:drawable/ic_menu_close_clear_cancel"
                     app:tint="#ff9b9b" />
             </LinearLayout>
@@ -154,10 +157,11 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:fontFamily="monospace"
-                android:text="MIXER READY · 48 kHz"
+                android:text="MIXER SIAP · 48 kHz"
                 android:textColor="#aeb8c4"
                 android:textSize="10sp" />
 
