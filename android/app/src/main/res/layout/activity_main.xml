@@ -52,16 +52,17 @@
             <View
                 android:id="@+id/splitDivider"
                 android:layout_width="match_parent"
-                android:layout_height="14dp"
+                android:layout_height="18dp"
                 android:clickable="true"
                 android:focusable="true"
+                android:contentDescription="Geser batas tinggi panel browser"
                 android:background="#1f2329" />
 
             <!-- Toolbar navigasi browser -->
             <LinearLayout
                 android:id="@+id/browserToolbar"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="44dp"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:paddingStart="6dp"
@@ -70,8 +71,8 @@
 
                 <ImageButton
                     android:id="@+id/btnBrowserHome"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Beranda browser"
                     android:src="@android:drawable/ic_menu_compass"
@@ -79,8 +80,8 @@
 
                 <ImageButton
                     android:id="@+id/btnBrowserBack"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Kembali ke halaman sebelumnya"
                     android:src="@android:drawable/ic_media_previous"
@@ -88,8 +89,8 @@
 
                 <ImageButton
                     android:id="@+id/btnBrowserReload"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Muat ulang halaman"
                     android:src="@android:drawable/ic_popup_sync"
@@ -98,7 +99,7 @@
                 <EditText
                     android:id="@+id/browserUrlInput"
                     android:layout_width="0dp"
-                    android:layout_height="32dp"
+                    android:layout_height="34dp"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:layout_marginEnd="6dp"
@@ -117,8 +118,8 @@
 
                 <ImageButton
                     android:id="@+id/btnBrowserClose"
-                    android:layout_width="34dp"
-                    android:layout_height="34dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Tutup panel browser"
                     android:src="@android:drawable/ic_menu_close_clear_cancel"
