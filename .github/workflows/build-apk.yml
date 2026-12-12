@@ -29,7 +29,6 @@ jobs:
           npm run build
           rm -rf android
           npx cap add android
-          npx cap sync android
 
       - name: Setup Custom Split-Screen Browser & MainActivity
         run: |
@@ -107,6 +106,7 @@ jobs:
               private float currentBrowserVolume = 1.0f;
               private float lastNotifiedMixerVolume = -1f;
               private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
+              private String configuredHomeUrl = "home";
               private float lastSplitRawY = 0f;
               private long lastDividerTapTime = 0L;
 
@@ -326,7 +326,7 @@ jobs:
                   btnHome.setOnClickListener(v -> loadHomePage());
                   btnToggleSize.setOnClickListener(v -> {
                       isExpanded = !isExpanded;
-                      applySplitWeights(isExpanded ? 0.72f : DEFAULT_BROWSER_WEIGHT);
+                      applySplitWeights(isExpanded ? 0.72f : currentBrowserWeight);
                   });
                   btnCloseBrowser.setOnClickListener(v -> setBrowserPanelVisible(false));
 
@@ -397,7 +397,7 @@ jobs:
                       public void onPageStarted(WebView view, String url, Bitmap favicon) {
                           pcmBridgeActive = false;
                           if (urlInput == null) return;
-                          if (url != null && !url.startsWith("data:") && !url.equals("about:blank")) {
+                          if (url != null && !url.startsWith("data:") && !url.equals("about:blank") && !url.startsWith("https://home.local")) {
                               urlInput.setText(url);
                           } else {
                               urlInput.setText("");
@@ -430,10 +430,9 @@ jobs:
 
               private void applySplitWeights(float targetBrowserWeight) {
                   if (browserPanel == null || mainWebViewContainer == null) return;
-                  if (browserPanel.getVisibility() != View.VISIBLE) return;
-
                   float clamped = Math.max(0.15f, Math.min(0.80f, targetBrowserWeight));
                   currentBrowserWeight = clamped;
+                  if (browserPanel.getVisibility() != View.VISIBLE) return;
 
                   if (browserPanel.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                       LinearLayout.LayoutParams bParams = (LinearLayout.LayoutParams) browserPanel.getLayoutParams();
@@ -627,7 +626,11 @@ jobs:
               private void loadHomePage() {
                   if (browserWebView == null) return;
                   if (urlInput != null) urlInput.setText("");
-                  browserWebView.loadDataWithBaseURL("https://home.local", HOME_HTML, "text/html", "UTF-8", null);
+                  if (configuredHomeUrl != null && !configuredHomeUrl.isEmpty() && !"home".equals(configuredHomeUrl)) {
+                      browserWebView.loadUrl(configuredHomeUrl);
+                  } else {
+                      browserWebView.loadDataWithBaseURL("https://home.local", HOME_HTML, "text/html", "UTF-8", null);
+                  }
               }
 
               private void navigateUrl(String query) {
@@ -664,6 +667,19 @@ jobs:
               @JavascriptInterface
               public void closeBrowser() {
                   runOnUiThread(() -> setBrowserPanelVisible(false));
+              }
+
+              @JavascriptInterface
+              public void setSplitWeight(float weight) {
+                  runOnUiThread(() -> {
+                      isExpanded = false;
+                      applySplitWeights(weight);
+                  });
+              }
+
+              @JavascriptInterface
+              public void setHomeUrl(String homeUrl) {
+                  runOnUiThread(() -> configuredHomeUrl = homeUrl != null ? homeUrl : "home");
               }
 
               @JavascriptInterface
@@ -738,6 +754,9 @@ jobs:
           if ! grep -q 'android:usesCleartextTraffic=' "$MANIFEST"; then
             sed -i 's/<application/<application android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:largeHeap="true"/' "$MANIFEST"
           fi
+
+      - name: Sync Capacitor Assets
+        run: npx cap sync android
 
       - name: Build Debug APK
         run: |
