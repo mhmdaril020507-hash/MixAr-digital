@@ -26,8 +26,14 @@ jobs:
 
       - name: Prepare static site
         run: |
+          test -f index.html
           mkdir -p _site
-          cp -r index.html app.js style.css _site/ 2>/dev/null || cp -r *.html *.js *.css _site/
+          cp -r *.html *.js *.css _site/
+          for dir in assets audio sounds images img fonts; do
+            if [ -d "$dir" ]; then
+              cp -r "$dir" _site/
+            fi
+          done
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
