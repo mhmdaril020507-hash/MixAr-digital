@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="labels-dock.css">
   <link rel="stylesheet" href="audio-dialog.css">
+  <link rel="stylesheet" href="echo-detail.css" /> 
+
 </head>
 <body>
 
@@ -1249,7 +1251,96 @@
         </div>
       </form>
     </dialog>
-
+    <!-- PANEL DETAIL ECHO (MUNCUL SAAT KNOB ECHO DI CHANNEL DIKLIK 2X) -->
+    <section class="echo-detail-panel" id="echoDetailPanel" aria-label="Pengaturan Detail Echo" aria-hidden="true">
+      <header class="echo-panel-header">
+        <div class="echo-title-group">
+          <span class="echo-led active" id="echoPowerLed"></span>
+          <h3 id="echoPanelTitle">FX 1 — STEREO DIGITAL ECHO</h3>
+        </div>
+        <div class="echo-header-actions">
+          <button type="button" class="echo-pill-btn active" id="echoBypassBtn">ON</button>
+          <button type="button" class="echo-pill-btn" id="echoPingPongBtn">PING-PONG</button>
+          <button type="button" class="echo-close-btn" id="echoCloseBtn">✕</button>
+        </div>
+      </header>
+      
+      <div class="echo-preset-bar">
+        <button type="button" class="echo-preset-btn" data-preset="slapback">SLAPBACK</button>
+        <button type="button" class="echo-preset-btn active" data-preset="vocal">VOCAL HALL</button>
+        <button type="button" class="echo-preset-btn" data-preset="dub">DUB DELAY</button>
+        <button type="button" class="echo-preset-btn" data-preset="ambient">AMBIENT</button>
+      </div>
+      
+      <div class="echo-rack-grid">
+        <div class="echo-rack-frame">
+          <div class="frame-label">TIMING</div>
+          <div class="knob-row">
+            <div class="rotary-unit">
+              <div class="rotary-knob echo-param-knob" data-param="delayTime" data-min="20" data-max="1000" data-value="320" data-unit="ms" tabindex="0">
+                <div class="knob-cap"><span class="knob-indicator"></span></div>
+              </div>
+              <span class="knob-title">TIME</span>
+              <span class="knob-readout" id="val-delayTime">320 ms</span>
+            </div>
+            
+            <div class="rotary-unit">
+              <div class="rotary-knob echo-param-knob" data-param="stereoSpread" data-min="0" data-max="50" data-value="18" data-unit="ms" tabindex="0">
+                <div class="knob-cap"><span class="knob-indicator"></span></div>
+              </div>
+              <span class="knob-title">OFFSET R</span>
+              <span class="knob-readout" id="val-stereoSpread">18 ms</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="echo-rack-frame">
+          <div class="frame-label">REGENERATION &amp; TONE</div>
+          <div class="knob-row">
+            <div class="rotary-unit">
+              <div class="rotary-knob echo-param-knob" data-param="feedback" data-min="0" data-max="88" data-value="42" data-unit="%" tabindex="0">
+                <div class="knob-cap"><span class="knob-indicator"></span></div>
+              </div>
+              <span class="knob-title">FEEDBACK</span>
+              <span class="knob-readout" id="val-feedback">42 %</span>
+            </div>
+            
+            <div class="rotary-unit">
+              <div class="rotary-knob echo-param-knob" data-param="damping" data-min="400" data-max="12000" data-value="3600" data-unit="Hz" tabindex="0">
+                <div class="knob-cap"><span class="knob-indicator"></span></div>
+              </div>
+              <span class="knob-title">DAMP LPF</span>
+              <span class="knob-readout" id="val-damping">3600 Hz</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="echo-rack-frame">
+          <div class="frame-label">OUTPUT &amp; MIX</div>
+          <div class="knob-row">
+            <div class="rotary-unit">
+              <div class="rotary-knob echo-param-knob" data-param="highPass" data-min="40" data-max="1000" data-value="180" data-unit="Hz" tabindex="0">
+                <div class="knob-cap"><span class="knob-indicator"></span></div>
+              </div>
+              <span class="knob-title">LOW CUT</span>
+              <span class="knob-readout" id="val-highPass">180 Hz</span>
+            </div>
+            
+            <div class="rotary-unit">
+              <div class="rotary-knob echo-param-knob" data-param="wetMix" data-min="0" data-max="100" data-value="35" data-unit="%" tabindex="0">
+                <div class="knob-cap"><span class="knob-indicator"></span></div>
+              </div>
+              <span class="knob-title">WET MIX</span>
+              <span class="knob-readout" id="val-wetMix">35 %</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    
+  
+    <script src="echo-detail.js"></script>
+    </main>
     <script src="app.js"></script>
     <script src="labels-dock.js"></script>
     <script src="audio-dialog.js"></script>
