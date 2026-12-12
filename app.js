@@ -42,8 +42,39 @@
   let browserPcmNextTime = 0;
   let browserPcmActive = false;
   let browserPcmSources = [];
-  const browserPcmJitterTarget = 0.26;
-  const browserPcmMaxLead = 1.6;
+
+  // Guard sinkronisasi 2 arah Fader Channel 3 <-> Volume Browser
+  let isSyncingCh3Browser = false;
+
+  // Pengaturan tersimpan dari halaman Settings
+  const SETTINGS_STORAGE_KEY = 'sigitalll_mixer_settings_v1';
+  function readSavedMixerSettings() {
+    try {
+      if (window.__sigitalllMixerSettings) {
+        return window.__sigitalllMixerSettings;
+      }
+      const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  const initialMixerSettings = readSavedMixerSettings();
+
+  // Buffer awal untuk menahan keterlambatan pengiriman PCM.
+  let browserPcmJitterTarget = Number(initialMixerSettings.jitterPreset) || 0.45;
+  let mixerAutoResumeEnabled = initialMixerSettings.autoResume !== false;
+
+  window.setBrowserJitterPreset = function(seconds) {
+    const val = Number(seconds);
+    if (!Number.isFinite(val) || val <= 0) return;
+    browserPcmJitterTarget = Math.max(0.05, Math.min(2.0, val));
+  };
+
+  window.setMixerAutoResume = function(enabled) {
+    mixerAutoResumeEnabled = Boolean(enabled);
+  };
 
   // State auto-ducking
   let currentDuckDepth = 0;
@@ -101,32 +132,640 @@
 
   function setFader(number, value) {
     const strip = $(`.channel-strip[data-channel="${number}"]`);
-
     if (!strip) return;
 
-    const cap = $('.fader-cap', strip);
     const faderInput = $('.channel-fader', strip);
+    const faderControl = $('.fader-control', strip);
+    const cap = $('.fader-cap', strip);
     const dbOut = $('.fader-db', strip);
 
-    if (cap) {
-      cap.style.setProperty('--fader', value);
-    }
+    const min = faderInput ? Number(faderInput.min ?? 0) : 0;
+    const max = faderInput ? Number(faderInput.max ?? 100) : 100;
+    const step = faderInput ? Number(faderInput.step ?? 1) : 1;
+
+    const clamped = Math.min(max, Math.max(min, Number(value)));
+    const stepped =
+      step > 0
+        ? Number((Math.round((clamped - min) / step) * step + min).toFixed(4))
+        : clamped;
+    const finalVal = Math.min(max, Math.max(min, stepped));
+    const pct = ((finalVal - min) / (max - min || 1)) * 100;
 
     if (faderInput) {
-      faderInput.style.setProperty('--fader', value);
+      faderInput.value = String(finalVal);
+      faderInput.style.setProperty('--fader', String(pct));
+    }
+
+    if (faderControl) {
+      faderControl.style.setProperty('--fader', String(pct));
+    }
+
+    if (cap) {
+      cap.style.setProperty('--fader', String(pct));
     }
 
     if (dbOut) {
-      dbOut.textContent = `${dbFor(value)} dB`;
+      dbOut.textContent = `${dbFor(finalVal)} dB`;
     }
 
     if (number === 5) {
       const masterVal = $('#masterValue');
-
       if (masterVal) {
-        masterVal.innerHTML = `${dbFor(value)} <small>dB</small>`;
+        masterVal.innerHTML = `${dbFor(finalVal)} <small>dB</small>`;
       }
     }
+  }
+
+  function initCapOnlyFaders() {
+    $$('.channel-strip[data-channel]').forEach(strip => {
+      const number = Number(strip.dataset.channel);
+      const control = $('.fader-control', strip);
+      const slider = $('.channel-fader', strip);
+      const cap = $('.fader-cap', strip);
+      if (!control || !slider || !cap) return;
+
+      const min = Number(slider.min ?? 0);
+      const max = Number(slider.max ?? 100);
+      const span = max - min || 100;
+      const pxForFullRange = 230;
+
+      setFader(number, Number(slider.value || defaults[number]?.level || 0));
+
+      control.addEventListener('pointerdown', e => {
+        if (!cap.contains(e.target)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+
+      cap.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        try {
+          cap.setPointerCapture(e.pointerId);
+        } catch (_) {}
+
+        let lastY = e.clientY;
+        let floatVal = Number(slider.value || defaults[number]?.level || 0);
+
+        const onPointerMove = moveEvent => {
+          const dy = lastY - moveEvent.clientY;
+          lastY = moveEvent.clientY;
+          const nextVal = Math.max(min, Math.min(max, floatVal + (dy / pxForFullRange) * span));
+          floatVal = nextVal;
+          const rounded = Math.round(nextVal * 2) / 2;
+          applyLevel(number, rounded);
+        };
+
+        const onPointerUp = upEvent => {
+          try {
+            if (cap.hasPointerCapture(upEvent.pointerId)) {
+              cap.releasePointerCapture(upEvent.pointerId);
+            }
+          } catch (_) {}
+          cap.removeEventListener('pointermove', onPointerMove);
+          cap.removeEventListener('pointerup', onPointerUp);
+          cap.removeEventListener('pointercancel', onPointerUp);
+          slider.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        cap.addEventListener('pointermove', onPointerMove);
+        cap.addEventListener('pointerup', onPointerUp);
+        cap.addEventListener('pointercancel', onPointerUp);
+      });
+
+      slider.addEventListener('input', () => {
+        applyLevel(number, slider.value);
+      });
+
+      slider.addEventListener('change', () => {
+        const rounded = Math.round(Number(slider.value || 0) * 2) / 2;
+        applyLevel(number, rounded);
+      });
+    });
+  }
+
+  // --------------------------------------------------
+  // BOTTOM DOCK BAR + DBLCLICK GANTI NAMA & WARNA BG (CHANNEL ONLY)
+  // --------------------------------------------------
+
+  const BOTTOM_LABEL_STORAGE_KEY = 'sigitalll_channel_bottom_labels_v1';
+  const defaultBottomLabels = new WeakMap();
+  let activeBottomLabelEditor = null;
+  let cleanupBottomLabelEditor = null;
+
+  const presetBgColors = [
+    '#2b2f36',
+    '#32363b',
+    '#3a86ff',
+    '#27321d',
+    '#3b3118',
+    '#4a2222'
+  ];
+
+  function getEditableLabelKey(el, index) {
+    const strip = el.closest('.channel-strip[data-channel]');
+    if (strip?.dataset.channel) {
+      return `ch-${strip.dataset.channel}`;
+    }
+    return `idx-${index}`;
+  }
+
+  function getLabelTextTarget(el) {
+    return el;
+  }
+
+  function readSavedBottomLabels() {
+    try {
+      const raw = localStorage.getItem(BOTTOM_LABEL_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function writeSavedBottomLabels(data) {
+    try {
+      localStorage.setItem(BOTTOM_LABEL_STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  function getContrastTextColor(hexColor) {
+    if (!hexColor || !/^#[0-9a-fA-F]{6}$/.test(hexColor)) return '';
+    const r = parseInt(hexColor.slice(1, 3), 16) / 255;
+    const g = parseInt(hexColor.slice(3, 5), 16) / 255;
+    const b = parseInt(hexColor.slice(5, 7), 16) / 255;
+    const toLinear = c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    return luminance > 0.42 ? '#14171b' : '#f3f5f7';
+  }
+
+  // --------------------------------------------------
+  // INPUT TARGET ROUTE (IN 1 / IN 2 / IN 1+2)
+  // --------------------------------------------------
+
+  let activeInputRoute = '1';
+
+  function getTargetChannelsForRoute(sourceCh = null) {
+    if (activeInputRoute === '2') return [2];
+    if (activeInputRoute === '1+2') return [1, 2];
+    return sourceCh === 2 ? [2] : [1];
+  }
+
+  function applyFxToRoute(fxName, value, sourceCh = null) {
+    if (!fxName) return;
+    const targets = getTargetChannelsForRoute(sourceCh);
+    for (const ch of targets) {
+      const input = $(`input[type="range"][data-channel="${ch}"][data-fx="${fxName}"]`);
+      if (input) {
+        applyEffect(input, value);
+      }
+    }
+    syncShortcutPanelState();
+  }
+
+  async function toggleInsertOnRoute(insertKey, forceState = null, sourceCh = null) {
+    if (!insertKey) return;
+    if (!context) {
+      await startAudio();
+    }
+
+    const targets = getTargetChannelsForRoute(sourceCh);
+    for (const ch of targets) {
+      const slotBtn = $(`.insert-slot[data-channel="${ch}"][data-insert="${insertKey}"]`);
+      const graph = channels.get(ch);
+      const nextState =
+        typeof forceState === 'boolean'
+          ? forceState
+          : slotBtn
+            ? !slotBtn.classList.contains('active')
+            : !Boolean(graph?.inserts?.state?.[insertKey]);
+
+      if (slotBtn) {
+        slotBtn.classList.toggle('active', nextState);
+      }
+
+      if (graph?.inserts && insertKey in graph.inserts.state) {
+        graph.inserts.state[insertKey] = nextState;
+        graph.inserts.rebuild();
+      }
+    }
+
+    syncShortcutPanelState();
+  }
+
+  function initInputTargetSelects() {
+    $$('.input-target-select').forEach(sel => {
+      sel.addEventListener('change', () => {
+        activeInputRoute = sel.value;
+        $$('.input-target-select').forEach(other => {
+          other.value = activeInputRoute;
+        });
+        wireUsbSplitterToChannels();
+        syncAudioDialogUI();
+        notify(`Target input efek/insert: ${activeInputRoute}`);
+      });
+    });
+  }
+
+  function applyBottomLabelStyle(el, nameText, bgColor) {
+    if (!el) return;
+    const base = defaultBottomLabels.get(el);
+    const textTarget = getLabelTextTarget(el);
+    const currentText = textTarget.textContent.trim();
+    const finalText =
+      typeof nameText === 'string' && nameText.trim().length > 0
+        ? nameText.trim()
+        : (base?.text ?? currentText);
+
+    textTarget.textContent = finalText;
+
+    if (bgColor && bgColor !== 'default') {
+      el.style.backgroundColor = bgColor;
+      el.style.color = getContrastTextColor(bgColor);
+      el.dataset.customBg = bgColor;
+    } else {
+      el.style.backgroundColor = '';
+      el.style.color = '';
+      delete el.dataset.customBg;
+    }
+  }
+
+  function closeBottomLabelEditor() {
+    if (cleanupBottomLabelEditor) {
+      cleanupBottomLabelEditor();
+      cleanupBottomLabelEditor = null;
+    }
+    if (activeBottomLabelEditor) {
+      activeBottomLabelEditor.remove();
+      activeBottomLabelEditor = null;
+    }
+  }
+
+  function openBottomLabelEditor(el, key) {
+    closeBottomLabelEditor();
+
+    const textTarget = getLabelTextTarget(el);
+    const base = defaultBottomLabels.get(el) || {
+      text: textTarget.textContent.trim(),
+      bg: 'default'
+    };
+    const currentBg = el.dataset.customBg || 'default';
+    const currentPickerHex = /^#[0-9a-fA-F]{6}$/.test(currentBg) ? currentBg : '#32363b';
+
+    const editor = document.createElement('div');
+    editor.className = 'bottom-label-editor';
+    editor.innerHTML = `
+      <div class="bottom-label-editor-title">EDIT BAR LABEL</div>
+      <label>
+        NAMA
+        <input type="text" class="label-name-input" maxlength="24" placeholder="Nama bar..." />
+      </label>
+      <label>
+        WARNA BG
+        <div class="bottom-label-swatches"></div>
+        <div class="bottom-label-color-row">
+          <span>Custom</span>
+          <input type="color" class="label-color-input" value="${currentPickerHex}" />
+        </div>
+      </label>
+      <div class="bottom-label-actions">
+        <button type="button" class="reset-label-btn">RESET</button>
+        <button type="button" class="save-btn">SIMPAN</button>
+      </div>
+    `;
+
+    const nameInput = $('.label-name-input', editor);
+    const colorInput = $('.label-color-input', editor);
+    const swatchesWrap = $('.bottom-label-swatches', editor);
+    const resetBtn = $('.reset-label-btn', editor);
+    const saveBtn = $('.save-btn', editor);
+
+    nameInput.value = textTarget.textContent.trim();
+    let selectedBg = currentBg;
+
+    const preview = () => {
+      applyBottomLabelStyle(el, nameInput.value, selectedBg);
+    };
+
+    presetBgColors.forEach(hex => {
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'bottom-label-swatch';
+      sw.style.backgroundColor = hex;
+      sw.title = hex;
+      sw.addEventListener('click', () => {
+        selectedBg = hex;
+        colorInput.value = hex;
+        preview();
+      });
+      swatchesWrap.appendChild(sw);
+    });
+
+    nameInput.addEventListener('input', preview);
+    colorInput.addEventListener('input', () => {
+      selectedBg = colorInput.value;
+      preview();
+    });
+
+    const saveAndClose = () => {
+      const nextText = nameInput.value.trim() || base.text;
+      applyBottomLabelStyle(el, nextText, selectedBg);
+
+      const saved = readSavedBottomLabels();
+      saved[key] = { text: nextText, bg: selectedBg };
+      writeSavedBottomLabels(saved);
+
+      closeBottomLabelEditor();
+      notify(`Label "${nextText}" diperbarui.`);
+    };
+
+    resetBtn.addEventListener('click', () => {
+      selectedBg = 'default';
+      nameInput.value = base.text;
+      colorInput.value = '#32363b';
+      applyBottomLabelStyle(el, base.text, 'default');
+
+      const saved = readSavedBottomLabels();
+      delete saved[key];
+      writeSavedBottomLabels(saved);
+
+      closeBottomLabelEditor();
+      notify(`Label dikembalikan ke "${base.text}".`);
+    });
+
+    saveBtn.addEventListener('click', saveAndClose);
+
+    nameInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveAndClose();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeBottomLabelEditor();
+      }
+    });
+
+    document.body.appendChild(editor);
+    activeBottomLabelEditor = editor;
+
+    const rect = el.getBoundingClientRect();
+    const edRect = editor.getBoundingClientRect();
+    const pad = 8;
+    const left = Math.max(
+      pad,
+      Math.min(window.innerWidth - edRect.width - pad, rect.left + rect.width / 2 - edRect.width / 2)
+    );
+    const top = Math.max(pad, rect.top - edRect.height - 8);
+    editor.style.left = `${Math.round(left)}px`;
+    editor.style.top = `${Math.round(top)}px`;
+
+    nameInput.focus();
+    nameInput.select();
+
+    const onOutsidePointerDown = e => {
+      if (!editor.contains(e.target) && !el.contains(e.target)) {
+        saveAndClose();
+      }
+    };
+
+    const onKeyDown = e => {
+      if (e.key === 'Escape') {
+        closeBottomLabelEditor();
+      }
+    };
+
+    const attachTimer = setTimeout(() => {
+      document.addEventListener('pointerdown', onOutsidePointerDown, true);
+      document.addEventListener('keydown', onKeyDown);
+    }, 30);
+
+    cleanupBottomLabelEditor = () => {
+      clearTimeout(attachTimer);
+      document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }
+
+  function initBottomDockAndLabels() {
+    try {
+      const raw = localStorage.getItem(BOTTOM_LABEL_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        let changed = false;
+        Object.keys(parsed).forEach(key => {
+          if (key.startsWith('dock-')) {
+            delete parsed[key];
+            changed = true;
+          }
+        });
+        if (changed) {
+          localStorage.setItem(BOTTOM_LABEL_STORAGE_KEY, JSON.stringify(parsed));
+        }
+      }
+    } catch (_) {}
+
+    const dockButtons = $$('.dock-tab-btn:not(#dockHideToggleBtn)');
+    dockButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        dockButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const selector = btn.dataset.scrollTarget;
+        if (selector) {
+          $(selector)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
+      });
+    });
+
+    const editableTargets = $$('.channel-bottom-label');
+    const saved = readSavedBottomLabels();
+
+    editableTargets.forEach((el, index) => {
+      const key = getEditableLabelKey(el, index);
+      const textTarget = getLabelTextTarget(el);
+      defaultBottomLabels.set(el, {
+        text: textTarget.textContent.trim(),
+        bg: 'default'
+      });
+
+      if (saved[key]) {
+        applyBottomLabelStyle(el, saved[key].text, saved[key].bg);
+      }
+
+      el.addEventListener('dblclick', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        openBottomLabelEditor(el, key);
+      });
+    });
+  }
+
+  // --------------------------------------------------
+  // TOGGLE HIDE / SHOW HALAMAN MIXER + SHORTCUT PANEL
+  // --------------------------------------------------
+
+  let mixerPageHidden = false;
+  let shortcutKeyOffset = 0;
+
+  function updateKeyResetLabel() {
+    const resetBtn = $('#shortcutKeyReset');
+    if (!resetBtn) return;
+    resetBtn.innerHTML = `Reset<br><small>${shortcutKeyOffset}</small>`;
+  }
+
+  function syncShortcutPanelState() {
+    $$('[data-shortcut-toggle-mute]').forEach(btn => {
+      const ch = Number(btn.dataset.shortcutToggleMute);
+      const muteToggle = $(`.mix-toggle.mute-toggle[data-channel="${ch}"]`);
+      const isMuted = muteToggle
+        ? muteToggle.classList.contains('active')
+        : Boolean(channels.get(ch)?.mute);
+      btn.classList.toggle('active', isMuted);
+    });
+
+    $$('[data-shortcut-insert]').forEach(btn => {
+      const [chStr, insKey] = String(btn.dataset.shortcutInsert || '').split(':');
+      const ch = Number(chStr);
+      const slotBtn = $(`.insert-slot[data-channel="${ch}"][data-insert="${insKey}"]`);
+      const graph = channels.get(ch);
+      const isActive = slotBtn
+        ? slotBtn.classList.contains('active')
+        : Boolean(graph?.inserts?.state?.[insKey]);
+      btn.classList.toggle('active', isActive);
+    });
+
+    $$('[data-shortcut-fx]').forEach(btn => {
+      const [chStr, fxKey] = String(btn.dataset.shortcutFx || '').split(':');
+      const ch = Number(chStr);
+      const fxInput = $(`input[type="range"][data-channel="${ch}"][data-fx="${fxKey}"]`);
+      const isFxOn = fxInput ? Number(fxInput.value) > 0 : false;
+      btn.classList.toggle('active', isFxOn);
+    });
+
+    updateKeyResetLabel();
+  }
+
+  function setMixerHiddenState(hidden) {
+    mixerPageHidden = Boolean(hidden);
+
+    const shell = $('.app-shell');
+    const panel = $('#quickShortcutPanel');
+    const hideBtn = $('#dockHideToggleBtn');
+    const hideIcon = $('#dockHideIcon');
+    const hideLabel = $('#dockHideLabel');
+
+    if (shell) {
+      shell.classList.toggle('mixer-hidden', mixerPageHidden);
+    }
+
+    if (panel) {
+      panel.hidden = !mixerPageHidden;
+    }
+
+    if (hideBtn) {
+      hideBtn.setAttribute('aria-expanded', String(!mixerPageHidden));
+    }
+
+    if (hideIcon) {
+      hideIcon.textContent = mixerPageHidden ? '▲' : '▼';
+    }
+
+    if (hideLabel) {
+      hideLabel.textContent = mixerPageHidden ? 'Show' : 'Hide';
+    }
+
+    if (mixerPageHidden) {
+      syncShortcutPanelState();
+    }
+  }
+
+  function initBottomHideToggle() {
+    const hideBtn = $('#dockHideToggleBtn');
+    if (hideBtn) {
+      hideBtn.addEventListener('click', e => {
+        e.preventDefault();
+        setMixerHiddenState(!mixerPageHidden);
+      });
+    }
+
+    $$('[data-shortcut-toggle-mute]').forEach(btn => {
+      const ch = Number(btn.dataset.shortcutToggleMute);
+      btn.addEventListener('click', () => {
+        const targetMute = $(`.mix-toggle.mute-toggle[data-channel="${ch}"]`);
+        if (targetMute) {
+          targetMute.click();
+        } else {
+          const graph = channels.get(ch);
+          if (graph) {
+            graph.mute = !graph.mute;
+            refreshChannelGains();
+          }
+        }
+        syncShortcutPanelState();
+      });
+    });
+
+    $$('[data-shortcut-insert]').forEach(btn => {
+      const [chStr, insKey] = String(btn.dataset.shortcutInsert || '').split(':');
+      const ch = Number(chStr);
+      btn.addEventListener('click', async () => {
+        const targetSlot = $(`.insert-slot[data-channel="${ch}"][data-insert="${insKey}"]`);
+        if (targetSlot) {
+          targetSlot.click();
+        } else {
+          if (!context) {
+            await startAudio();
+          }
+          const graph = channels.get(ch);
+          if (graph?.inserts && insKey in graph.inserts.state) {
+            graph.inserts.state[insKey] = !graph.inserts.state[insKey];
+            graph.inserts.rebuild();
+          }
+        }
+        syncShortcutPanelState();
+      });
+    });
+
+    $$('[data-shortcut-fx]').forEach(btn => {
+      const [chStr, fxKey] = String(btn.dataset.shortcutFx || '').split(':');
+      const ch = Number(chStr);
+      btn.addEventListener('click', () => {
+        const input = $(`input[type="range"][data-channel="${ch}"][data-fx="${fxKey}"]`);
+        if (!input) return;
+        const isCurrentlyOn = Number(input.value) > 0;
+        const nextVal = isCurrentlyOn ? 0 : 45;
+        applyEffect(input, nextVal);
+        syncShortcutPanelState();
+      });
+    });
+
+    $('#shortcutKeyDown')?.addEventListener('click', () => {
+      shortcutKeyOffset = Math.max(-12, shortcutKeyOffset - 1);
+      updateKeyResetLabel();
+      notify(`Key shift: ${shortcutKeyOffset > 0 ? `+${shortcutKeyOffset}` : shortcutKeyOffset}`);
+    });
+
+    $('#shortcutKeyUp')?.addEventListener('click', () => {
+      shortcutKeyOffset = Math.min(12, shortcutKeyOffset + 1);
+      updateKeyResetLabel();
+      notify(`Key shift: ${shortcutKeyOffset > 0 ? `+${shortcutKeyOffset}` : shortcutKeyOffset}`);
+    });
+
+    $('#shortcutKeyReset')?.addEventListener('click', () => {
+      shortcutKeyOffset = 0;
+      updateKeyResetLabel();
+      notify('Key shift direset ke 0.');
+    });
+
+    $('#shortcutClearFx')?.addEventListener('click', () => {
+      $$('[data-fx]').forEach(input => applyEffect(input, 0));
+      syncShortcutPanelState();
+      notify('Semua efek dimatikan.');
+    });
+
+    syncShortcutPanelState();
   }
 
   // --------------------------------------------------
@@ -671,6 +1310,8 @@
       node.gain.cancelScheduledValues(context.currentTime);
       node.gain.setTargetAtTime(targetGain, context.currentTime, 0.005);
     }
+
+    syncShortcutPanelState();
   }
 
   // --------------------------------------------------
@@ -710,6 +1351,14 @@
           latencyHint: 'playback'
         });
 
+        context.addEventListener('statechange', () => {
+          if (context && context.state === 'suspended' && (usbState.connected || browserPcmActive)) {
+            usbState.dropouts += 1;
+            syncAudioDialogUI();
+          }
+          updateEngine();
+        });
+
         masterGain = context.createGain();
         masterSplitter = context.createChannelSplitter(2);
         masterL = context.createAnalyser();
@@ -735,7 +1384,7 @@
         for (const n of activeChannelIds) {
           const graph = channels.get(n);
           const faderInput = $(`.channel-fader[data-channel="${n}"]`);
-          const panInput = $(`[data-pan="${n}"]`);
+          const panInput = $(`.channel-strip[data-channel="${n}"] [data-pan], [data-pan="${n}"]`);
 
           if (graph && faderInput) {
             graph.level = Number(faderInput.value);
@@ -769,8 +1418,12 @@
         }
 
         reconnectChannelGraph();
+        if (usbState.sourceNode) {
+          wireUsbSplitterToChannels();
+        }
         refreshChannelGains();
         masterOutputGain();
+        syncShortcutPanelState();
 
         if (context.state === 'suspended') {
           await context.resume().catch(() => {});
@@ -834,11 +1487,15 @@
     const powerLabel = $('#powerLabel');
 
     if (engineLight) {
-      engineLight.classList.toggle('active', Boolean(active));
+      engineLight.classList.toggle('active', Boolean(active || usbState.connected));
     }
 
     if (engineStatus) {
-      engineStatus.textContent = active ? 'ENGINE ONLINE' : 'ENGINE OFFLINE';
+      if (usbState.connected) {
+        engineStatus.textContent = `USB READY · ${usbState.label.toUpperCase()}`;
+      } else {
+        engineStatus.textContent = active ? 'ENGINE ONLINE' : 'ENGINE OFFLINE';
+      }
     }
 
     if (audioStart) {
@@ -854,12 +1511,46 @@
   // CHANNEL FADER
   // --------------------------------------------------
 
+  function browserLevelFromChannel3(channelLevel) {
+    const n = Math.max(0, Math.min(100, Number(channelLevel) || 0));
+    if (n <= 0) return 0;
+    return Number(Math.min(2.5, (n / 78) * 1.5).toFixed(3));
+  }
+
+  function channelLevelFromBrowser01(vol01) {
+    const v = Math.max(0, Math.min(1, Number(vol01) || 0));
+    if (v <= 0) return 0;
+    return Math.round(Math.min(100, v * 100));
+  }
+
+  function pushChannel3ToBrowser(channelLevel) {
+    if (isSyncingCh3Browser) return;
+    isSyncingCh3Browser = true;
+    try {
+      const targetLevel = browserLevelFromChannel3(channelLevel);
+      window.setBrowserSourceLevel(targetLevel);
+
+      const norm01 = Math.max(0, Math.min(1, targetLevel / 1.5));
+      if (window.AndroidBridge && typeof window.AndroidBridge.setBrowserVolume === 'function') {
+        try {
+          window.AndroidBridge.setBrowserVolume(norm01);
+        } catch (_) {}
+      }
+    } finally {
+      isSyncingCh3Browser = false;
+    }
+  }
+
   function applyLevel(number, value) {
     const numVal = Number(value);
     const graph = channels.get(number);
 
     if (graph) {
       graph.level = numVal;
+    }
+
+    if (number === 3) {
+      pushChannel3ToBrowser(numVal);
     }
 
     if (number === 5) {
@@ -870,6 +1561,21 @@
 
     setFader(number, numVal);
   }
+
+  window.syncChannel3FromBrowserVolume = function(vol01) {
+    if (isSyncingCh3Browser) return;
+    isSyncingCh3Browser = true;
+    try {
+      const nextLevel = channelLevelFromBrowser01(vol01);
+      const fader = $('.channel-fader[data-channel="3"]');
+      if (fader) {
+        fader.value = String(nextLevel);
+      }
+      applyLevel(3, nextLevel);
+    } finally {
+      isSyncingCh3Browser = false;
+    }
+  };
 
   // --------------------------------------------------
   // MUTE / SOLO ROUTING
@@ -943,17 +1649,17 @@
     const button = $(`.source-button[data-channel="${number}"]`);
     const state = $(`#micState${number}`);
 
-    if (!graph || !button) return;
+    if (!graph) return;
 
     if (graph.sources.some(item => item.kind === 'mic')) {
       disconnectChannelMic(number);
-      button.classList.remove('connected');
+      button?.classList.remove('connected');
       if (state) state.textContent = 'Microphone disconnected';
       notify(`Microphone dilepas dari Channel ${number === 11 ? 'GUEST' : number}.`);
       return;
     }
 
-    button.disabled = true;
+    if (button) button.disabled = true;
 
     if (state) {
       state.textContent = 'Meminta izin mic…';
@@ -988,14 +1694,14 @@
         state.textContent = track?.label || 'Microphone connected';
       }
 
-      button.classList.add('connected');
+      button?.classList.add('connected');
 
       track?.addEventListener('ended', () => {
         disconnectChannelMic(number);
         if (state) {
           state.textContent = 'Microphone disconnected';
         }
-        button.classList.remove('connected');
+        button?.classList.remove('connected');
       });
 
       notify(`Microphone terhubung ke Channel ${number === 11 ? 'GUEST' : number}.`);
@@ -1016,7 +1722,7 @@
           : 'Microphone tidak dapat diakses.'
       );
     } finally {
-      button.disabled = false;
+      if (button) button.disabled = false;
     }
   }
 
@@ -1029,7 +1735,7 @@
     const safeLevel = Number.isFinite(raw) ? Math.max(0, Math.min(2.5, raw)) : 1.5;
     browserSourceLevel = safeLevel;
 
-    if (browserInputGain && context) {
+    if (browserInputGain && context && context.state !== 'closed') {
       browserInputGain.gain.cancelScheduledValues(context.currentTime);
       browserInputGain.gain.setTargetAtTime(
         safeLevel,
@@ -1139,17 +1845,10 @@
         return true;
       });
 
-      if (browserPcmActive && browserPcmNextTime > now + browserPcmMaxLead) {
-        const kept = [];
-        for (const item of browserPcmSources) {
-          if (item.startTime > now + 0.15) {
-            stopBrowserSourceItem(item);
-          } else {
-            kept.push(item);
-          }
-        }
-        browserPcmSources = kept;
-        browserPcmNextTime = now + browserPcmJitterTarget;
+      // Cegah penumpukan antrean berlebihan jika terjadi lonjakan paket
+      while (browserPcmSources.length > 24) {
+        const oldest = browserPcmSources.shift();
+        stopBrowserSourceItem(oldest);
       }
 
       const note = $('#youtubeNote');
@@ -1448,34 +2147,42 @@
   }
 
   // --------------------------------------------------
-  // PAN CONTROL
+  // PAN CONTROL (TERHUBUNG KE CHANNEL STRIP)
   // --------------------------------------------------
 
   function updatePan(input) {
     if (!input) return;
 
-    const n = Number(input.dataset.pan);
-    const value = Math.max(-100, Math.min(100, Number(input.value || 0)));
+    const strip = input.closest('.channel-strip[data-channel]');
+    const n = Number(input.dataset.pan || strip?.dataset.channel);
+    const raw = Number(input.value);
+    const value = Math.max(-100, Math.min(100, Number.isFinite(raw) ? raw : 0));
     input.value = String(value);
 
     const graph = channels.get(n);
     const panBox = input.closest('.pan-box') || input.parentElement;
-    const outputEl = $('output', panBox);
+    const outputEl = $('.pan-header output', panBox) || $('output', panBox);
     const trackEl = $('.pan-track', panBox);
+    const fillEl = $('.pan-fill', panBox);
     const thumbEl = $('.pan-thumb', panBox);
 
     const pct = ((value + 100) / 200) * 100;
+    const center = 50;
+    const leftPct = Math.min(center, pct);
+    const widthPct = Math.abs(pct - center);
 
     if (thumbEl) {
       thumbEl.style.setProperty('--pan-pct', String(pct));
     }
 
     if (trackEl) {
-      const center = 50;
-      const leftPct = Math.min(center, pct);
-      const widthPct = Math.abs(pct - center);
       trackEl.style.setProperty('--pan-fill-left', `${leftPct}%`);
       trackEl.style.setProperty('--pan-fill-width', `${widthPct}%`);
+    }
+
+    if (fillEl) {
+      fillEl.style.setProperty('--pan-fill-left', `${leftPct}%`);
+      fillEl.style.setProperty('--pan-fill-width', `${widthPct}%`);
     }
 
     if (outputEl) {
@@ -1487,7 +2194,12 @@
             : `R${Math.round(value * 0.64)}`;
     }
 
-    if (graph && context) {
+    if (strip) {
+      strip.dataset.panValue = String(value);
+    }
+
+    if (graph?.panner && context && context.state !== 'closed') {
+      graph.panner.pan.cancelScheduledValues(context.currentTime);
       graph.panner.pan.setTargetAtTime(value / 100, context.currentTime, 0.015);
     }
   }
@@ -1643,15 +2355,599 @@
   $('#stopPad')?.addEventListener('click', stopPadPlayback);
 
   // --------------------------------------------------
-  // AUTO START & UI CONTROLS
+  // AUTO ENABLE CH 1-2 & UI CONTROLS
   // --------------------------------------------------
 
-  function triggerAutoStartAudio() {
-    if (!context) {
-      startAudio().catch(() => {});
-    } else if (context.state === 'suspended') {
-      context.resume().then(() => updateEngine()).catch(() => {});
+  async function autoEnableChannels1And2(enableMicStream = false) {
+    for (const n of [1, 2]) {
+      const strip = $(`.channel-strip[data-channel="${n}"]`);
+      const fader = $(`.channel-fader[data-channel="${n}"]`);
+      const muteBtn = strip ? $('.mix-toggle.mute-toggle', strip) : null;
+
+      if (muteBtn) {
+        muteBtn.classList.remove('active');
+      }
+
+      const targetLevel = Number(fader?.value || defaults[n]?.level || 78);
+      if (fader) {
+        fader.value = String(targetLevel);
+      }
+
+      const graph = channels.get(n);
+      if (graph) {
+        graph.mute = false;
+        graph.level = targetLevel;
+      }
+
+      setFader(n, targetLevel);
     }
+
+    await startAudio().catch(() => {});
+    refreshChannelGains();
+    masterOutputGain();
+    syncShortcutPanelState();
+
+    if (enableMicStream) {
+      for (const n of [1, 2]) {
+        const graph = channels.get(n);
+        const hasMic = graph?.sources?.some(item => item.kind === 'mic');
+        if (!hasMic) {
+          await connectMic(n).catch(() => {});
+        }
+      }
+    }
+  }
+
+  // --------------------------------------------------
+  // USB INTERFACE ROUTING (IN 1 / IN 2) + GUEST POWER + AUDIO MODAL
+  // --------------------------------------------------
+
+  const usbState = {
+    directUsb: true,
+    connected: false,
+    deviceId: '',
+    preferredDeviceId: '',
+    sampleRateOverride: 'auto',
+    label: 'Belum ada interface USB',
+    devices: [],
+    stream: null,
+    sourceNode: null,
+    splitterNode: null,
+    bufferSamples: 128,
+    autoBuffer: false,
+    dropouts: 0,
+    refreshTimer: 0
+  };
+
+  function findUsbAudioInput(inputs) {
+    if (!Array.isArray(inputs) || inputs.length === 0) return null;
+    if (usbState.preferredDeviceId) {
+      const explicit = inputs.find(d => d.deviceId === usbState.preferredDeviceId);
+      if (explicit) return explicit;
+    }
+    return (
+      inputs.find(d =>
+        /usb|interface|scarlett|focusrite|behringer|zoom|roland|yamaha|line|dac|audio/i.test(d.label)
+      ) ||
+      inputs.find(d => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications') ||
+      inputs[0]
+    );
+  }
+
+  function disconnectUsbInterfaceGraph() {
+    if (usbState.splitterNode) {
+      try {
+        usbState.splitterNode.disconnect();
+      } catch (_) {}
+      usbState.splitterNode = null;
+    }
+    if (usbState.sourceNode) {
+      try {
+        usbState.sourceNode.disconnect();
+      } catch (_) {}
+      usbState.sourceNode = null;
+    }
+    if (usbState.stream) {
+      usbState.stream.getTracks().forEach(t => {
+        try {
+          t.stop();
+        } catch (_) {}
+      });
+      usbState.stream = null;
+    }
+    usbState.connected = false;
+    usbState.deviceId = '';
+  }
+
+  function wireUsbSplitterToChannels() {
+    if (!context || !usbState.sourceNode) return;
+
+    const ch1 = channels.get(1);
+    const ch2 = channels.get(2);
+    if (!ch1 || !ch2) return;
+
+    if (!usbState.splitterNode) {
+      usbState.splitterNode = context.createChannelSplitter(2);
+      usbState.sourceNode.connect(usbState.splitterNode);
+    }
+
+    try {
+      usbState.splitterNode.disconnect();
+    } catch (_) {}
+
+    // Channel 0 = In 1 (Left), Channel 1 = In 2 (Right)
+    if (activeInputRoute === '1') {
+      usbState.splitterNode.connect(ch1.input, 0);
+    } else if (activeInputRoute === '2') {
+      usbState.splitterNode.connect(ch2.input, 1);
+    } else {
+      usbState.splitterNode.connect(ch1.input, 0);
+      usbState.splitterNode.connect(ch2.input, 1);
+    }
+  }
+
+  function populateAudioDeviceSelect() {
+    const sel = $('#audioDeviceSelect');
+    if (!sel) return;
+
+    const prevVal = usbState.preferredDeviceId || sel.value;
+    sel.innerHTML = '';
+
+    if (!usbState.devices.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Default / Otomatis';
+      sel.appendChild(opt);
+      return;
+    }
+
+    usbState.devices.forEach((dev, idx) => {
+      const opt = document.createElement('option');
+      opt.value = dev.deviceId || `dev-${idx}`;
+      opt.textContent = dev.label || `Input Audio ${idx + 1}`;
+      sel.appendChild(opt);
+    });
+
+    if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
+      sel.value = prevVal;
+    } else if (usbState.deviceId && [...sel.options].some(o => o.value === usbState.deviceId)) {
+      sel.value = usbState.deviceId;
+    }
+  }
+
+  function updateUsbVisualState() {
+    updateEngine();
+
+    [1, 2].forEach(ch => {
+      const strip = $(`.channel-strip[data-channel="${ch}"]`);
+      if (!strip) return;
+      strip.classList.toggle('usb-connected', usbState.connected);
+      const bottomLabel = $('.channel-bottom-label', strip);
+      if (bottomLabel && !bottomLabel.dataset.customBg) {
+        bottomLabel.textContent = usbState.connected ? `MIC ${ch} · USB` : `MIC ${ch}`;
+      }
+    });
+
+    populateAudioDeviceSelect();
+    syncAudioDialogUI();
+  }
+
+  async function syncUsbAudioInterface(autoConnect = true) {
+    if (!usbState.directUsb) {
+      disconnectUsbInterfaceGraph();
+      usbState.label = 'Direct USB dimatikan';
+      updateUsbVisualState();
+      return;
+    }
+
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      usbState.label = 'Browser tidak mendukung mediaDevices';
+      updateUsbVisualState();
+      return;
+    }
+
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices.filter(d => d.kind === 'audioinput');
+      usbState.devices = inputs;
+
+      const candidate = findUsbAudioInput(inputs);
+      if (!candidate) {
+        disconnectUsbInterfaceGraph();
+        usbState.label = 'Interface USB terlepas';
+        updateUsbVisualState();
+        return;
+      }
+
+      const candidateLabel = candidate.label || 'USB Audio Interface';
+      const changed = candidate.deviceId !== usbState.deviceId;
+
+      if (!autoConnect && !usbState.stream) {
+        usbState.label = candidateLabel;
+        updateUsbVisualState();
+        return;
+      }
+
+      if (!changed && usbState.stream && usbState.connected) {
+        wireUsbSplitterToChannels();
+        updateUsbVisualState();
+        return;
+      }
+
+      if (!context) {
+        await startAudio();
+      }
+      if (!context) return;
+
+      disconnectUsbInterfaceGraph();
+
+      const audioConstraints = {
+        deviceId: candidate.deviceId ? { exact: candidate.deviceId } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 2
+      };
+
+      if (usbState.sampleRateOverride === '44100' || usbState.sampleRateOverride === '48000') {
+        audioConstraints.sampleRate = Number(usbState.sampleRateOverride);
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: audioConstraints,
+        video: false
+      });
+
+      const track = stream.getAudioTracks()[0];
+      const resolvedLabel = track?.label || candidateLabel;
+
+      track?.addEventListener('ended', () => {
+        usbState.dropouts += 1;
+        disconnectUsbInterfaceGraph();
+        usbState.label = 'Kabel USB terputus';
+        updateUsbVisualState();
+        notify('Koneksi interface USB terputus.');
+      });
+
+      usbState.stream = stream;
+      usbState.sourceNode = context.createMediaStreamSource(stream);
+      usbState.deviceId = candidate.deviceId || 'active';
+      usbState.label = resolvedLabel;
+      usbState.connected = true;
+
+      wireUsbSplitterToChannels();
+      updateUsbVisualState();
+      notify(`Interface USB terhubung: ${resolvedLabel}`);
+    } catch (err) {
+      disconnectUsbInterfaceGraph();
+      usbState.label =
+        err?.name === 'NotAllowedError'
+          ? 'Izin audio/mikrofon diperlukan'
+          : 'Menunggu interface USB';
+      updateUsbVisualState();
+    }
+  }
+
+  function scheduleUsbSync(autoConnect = true) {
+    clearTimeout(usbState.refreshTimer);
+    usbState.refreshTimer = setTimeout(() => {
+      syncUsbAudioInterface(autoConnect).catch(() => {});
+    }, 180);
+  }
+
+  // Hubungkan tombol Guest ON/OFF (Channel 11) langsung ke engine mic Channel 11
+  $$('.guest-power-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const ch = Number(btn.dataset.guestToggle || 11);
+      const wantOn = !btn.classList.contains('active');
+
+      if (wantOn) {
+        if (!context) {
+          await startAudio();
+        }
+        const graph = channels.get(ch);
+        const alreadyConnected = graph?.sources?.some(item => item.kind === 'mic');
+        if (!alreadyConnected) {
+          await connectMic(ch);
+        }
+        const isNowConnected = Boolean(channels.get(ch)?.sources?.some(item => item.kind === 'mic'));
+        btn.classList.toggle('active', isNowConnected);
+        btn.textContent = isNowConnected ? 'ON' : 'OFF';
+        btn.setAttribute('aria-pressed', String(isNowConnected));
+      } else {
+        disconnectChannelMic(ch);
+        btn.classList.remove('active');
+        btn.textContent = 'OFF';
+        btn.setAttribute('aria-pressed', 'false');
+        notify('Jalur Guest dimatikan.');
+      }
+    });
+  });
+
+  // --------------------------------------------------
+  // AUDIO DIALOG (TAB "AUDIO")
+  // --------------------------------------------------
+
+  function syncAudioDialogUI() {
+    const specEl = $('#audioDirectUsbSpec');
+    const readoutEl = $('#audioBufferReadout');
+    const srEl = $('#audioSampleRateVal');
+    const latEl = $('#audioLatencyVal');
+    const dropEl = $('#audioDropoutsVal');
+    const usbToggleEl = $('#audioDirectUsbToggle');
+
+    if (usbToggleEl && usbToggleEl.checked !== usbState.directUsb) {
+      usbToggleEl.checked = usbState.directUsb;
+    }
+
+    const rate = context?.sampleRate || 48000;
+    const bufferMs = ((usbState.bufferSamples / rate) * 1000).toFixed(1);
+    const baseLatMs = (context?.baseLatency || 0) * 1000;
+    const totalLatencyMs = Math.max(2, Math.round((usbState.bufferSamples / rate) * 1000 * 2 + baseLatMs));
+
+    if (specEl) {
+      specEl.textContent = usbState.connected
+        ? `${usbState.label} · ${rate} Hz · Route ${activeInputRoute}`
+        : usbState.label;
+    }
+
+    $$('#audioBufferGroup .buffer-btn').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.buffer) === usbState.bufferSamples);
+    });
+
+    if (readoutEl) {
+      const modeText = usbState.directUsb ? 'Direct USB' : 'System Audio';
+      readoutEl.textContent = `In use: ${usbState.bufferSamples} sample (${bufferMs} ms) · ${modeText}`;
+    }
+
+    if (srEl) {
+      srEl.textContent = `${(rate / 1000).toFixed(rate % 1000 === 0 ? 0 : 1)} kHz`;
+    }
+
+    if (latEl) {
+      latEl.textContent = `${totalLatencyMs} ms`;
+    }
+
+    if (dropEl) {
+      dropEl.textContent = String(usbState.dropouts);
+    }
+  }
+
+  window.onNativeUsbAudioChanged = function(info) {
+    if (!info) return;
+    const specEl = $('#audioDirectUsbSpec');
+    const srEl = $('#audioSampleRateVal');
+
+    if (info.hasUsb && info.deviceName) {
+      usbState.label = info.deviceName;
+      if (specEl) {
+        specEl.textContent = `${info.deviceName} · ${info.sampleRate || 48000} Hz · Native USB`;
+      }
+    } else if (info.hasWired && !usbState.connected) {
+      usbState.label = 'Wired Headset terdeteksi · Low Latency';
+      if (specEl) {
+        specEl.textContent = usbState.label;
+      }
+    }
+
+    if (srEl && info.sampleRate) {
+      const khz = info.sampleRate / 1000;
+      srEl.textContent = `${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`;
+    }
+
+    updateEngine();
+    scheduleUsbSync(usbState.directUsb);
+  };
+
+  const audioTabBtn = $('.top-tab[data-tab="audio"]');
+  const audioDialog = $('#audioDialog');
+
+  audioTabBtn?.addEventListener('click', async () => {
+    $$('.top-tab-bar .top-tab').forEach(t => t.classList.toggle('active', t === audioTabBtn));
+    await syncUsbAudioInterface(usbState.directUsb);
+    syncAudioDialogUI();
+    audioDialog?.showModal();
+  });
+
+  $('#closeAudioButton')?.addEventListener('click', () => {
+    audioDialog?.close();
+  });
+
+  $('#applyAudioButton')?.addEventListener('click', async () => {
+    const devSel = $('#audioDeviceSelect');
+    const srSel = $('#audioSampleRateSelect');
+    if (devSel) {
+      usbState.preferredDeviceId = devSel.value;
+    }
+    if (srSel) {
+      usbState.sampleRateOverride = srSel.value;
+    }
+    await syncUsbAudioInterface(usbState.directUsb);
+    syncAudioDialogUI();
+    audioDialog?.close();
+    notify('Pengaturan Audio diterapkan.');
+  });
+
+  $('#audioDirectUsbToggle')?.addEventListener('change', async e => {
+    usbState.directUsb = Boolean(e.target.checked);
+    await syncUsbAudioInterface(usbState.directUsb);
+  });
+
+  $('#audioDeviceSelect')?.addEventListener('change', async e => {
+    usbState.preferredDeviceId = e.target.value;
+    usbState.deviceId = '';
+    await syncUsbAudioInterface(usbState.directUsb);
+  });
+
+  $('#audioSampleRateSelect')?.addEventListener('change', async e => {
+    usbState.sampleRateOverride = e.target.value;
+    usbState.deviceId = '';
+    await syncUsbAudioInterface(usbState.directUsb);
+  });
+
+  $$('#audioBufferGroup .buffer-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      usbState.bufferSamples = Number(btn.dataset.buffer) || 128;
+      usbState.autoBuffer = false;
+      const autoToggle = $('#audioAutoBufferToggle');
+      if (autoToggle) autoToggle.checked = false;
+
+      // Sesuaikan target jitter browser agar ikut selaras dengan buffer
+      const rate = context?.sampleRate || 48000;
+      browserPcmJitterTarget = Math.max(0.08, Math.min(1.0, (usbState.bufferSamples / rate) * 8));
+      syncAudioDialogUI();
+    });
+  });
+
+  $('#audioAutoBufferToggle')?.addEventListener('change', e => {
+    usbState.autoBuffer = Boolean(e.target.checked);
+    if (usbState.autoBuffer) {
+      usbState.bufferSamples = usbState.connected ? 128 : 256;
+      syncAudioDialogUI();
+    }
+  });
+
+  $('#runLatencyTestButton')?.addEventListener('click', async () => {
+    if (!context) {
+      await startAudio();
+    }
+    if (context?.state === 'suspended') {
+      await context.resume().catch(() => {});
+    }
+    if (!context || !masterGain) return;
+
+    const statusEl = $('#audioLatencyTestStatus');
+    if (statusEl) statusEl.textContent = 'Mengirim 4 pulsa tick...';
+
+    const t0 = performance.now();
+    for (let i = 0; i < 4; i++) {
+      const osc = context.createOscillator();
+      const g = context.createGain();
+      osc.frequency.value = 1200;
+      g.gain.value = 0.08;
+      osc.connect(g);
+      g.connect(masterGain);
+
+      const startAt = context.currentTime + i * 0.14;
+      osc.start(startAt);
+      osc.stop(startAt + 0.03);
+    }
+
+    setTimeout(() => {
+      const roundTripMs = Math.max(2, Math.round(performance.now() - t0 - 420));
+      const latEl = $('#audioLatencyVal');
+      if (latEl) latEl.textContent = `${roundTripMs} ms`;
+      if (statusEl) statusEl.textContent = `Selesai · Estimasi round-trip: ${roundTripMs} ms`;
+    }, 620);
+  });
+
+  // Dengarkan hotplug perangkat USB secara otomatis
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    scheduleUsbSync(usbState.directUsb);
+  });
+
+  document.addEventListener('pointerdown', () => {
+    if (usbState.directUsb && !usbState.connected) {
+      scheduleUsbSync(true);
+    }
+  }, { passive: true });
+
+  // --------------------------------------------------
+  // EXPORT / IMPORT MIXER STATE
+  // --------------------------------------------------
+
+  window.exportMixerState = function() {
+    const snapshot = {
+      version: 1,
+      inputRoute: activeInputRoute,
+      bufferSamples: usbState.bufferSamples,
+      channels: {}
+    };
+
+    for (const n of [...activeChannelIds, 5]) {
+      const fader = $(`.channel-fader[data-channel="${n}"]`);
+      const pan = $(`.channel-strip[data-channel="${n}"] [data-pan], [data-pan="${n}"]`);
+      const graph = channels.get(n);
+
+      snapshot.channels[n] = {
+        level: Number(fader?.value ?? graph?.level ?? defaults[n]?.level ?? 78),
+        pan: Number(pan?.value ?? 0),
+        mute: Boolean(graph?.mute),
+        solo: Boolean(graph?.solo),
+        inserts: graph?.inserts?.state ? { ...graph.inserts.state } : undefined
+      };
+    }
+
+    return snapshot;
+  };
+
+  window.importMixerState = function(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+
+    if (snapshot.inputRoute && ['1', '2', '1+2'].includes(snapshot.inputRoute)) {
+      activeInputRoute = snapshot.inputRoute;
+      $$('.input-target-select').forEach(sel => {
+        sel.value = activeInputRoute;
+      });
+      wireUsbSplitterToChannels();
+    }
+
+    if (snapshot.bufferSamples) {
+      usbState.bufferSamples = Number(snapshot.bufferSamples) || 128;
+    }
+
+    if (snapshot.channels && typeof snapshot.channels === 'object') {
+      Object.entries(snapshot.channels).forEach(([chKey, cfg]) => {
+        const n = Number(chKey);
+        if (!Number.isFinite(n)) return;
+
+        if (typeof cfg.level === 'number') {
+          const fader = $(`.channel-fader[data-channel="${n}"]`);
+          if (fader) fader.value = String(cfg.level);
+          applyLevel(n, cfg.level);
+        }
+
+        if (typeof cfg.pan === 'number') {
+          const strip = $(`.channel-strip[data-channel="${n}"]`);
+          const pan = strip ? $('[data-pan]', strip) : $(`[data-pan="${n}"]`);
+          if (pan) {
+            pan.value = String(cfg.pan);
+            updatePan(pan);
+          }
+        }
+
+        const graph = channels.get(n);
+        if (graph) {
+          graph.mute = Boolean(cfg.mute);
+          graph.solo = Boolean(cfg.solo);
+          const strip = $(`.channel-strip[data-channel="${n}"]`);
+          $('.mute-toggle', strip)?.classList.toggle('active', graph.mute);
+          $('.solo-toggle', strip)?.classList.toggle('active', graph.solo);
+
+          if (cfg.inserts && graph.inserts?.state) {
+            Object.entries(cfg.inserts).forEach(([insKey, enabled]) => {
+              if (insKey in graph.inserts.state) {
+                graph.inserts.state[insKey] = Boolean(enabled);
+                $(`.insert-slot[data-channel="${n}"][data-insert="${insKey}"]`)
+                  ?.classList.toggle('active', Boolean(enabled));
+              }
+            });
+            graph.inserts.rebuild();
+          }
+        }
+      });
+    }
+
+    refreshChannelGains();
+    masterOutputGain();
+    syncShortcutPanelState();
+    syncAudioDialogUI();
+    notify('Preset state mixer berhasil dimuat.');
+    return true;
+  };
+
+  function triggerAutoStartAudio() {
+    autoEnableChannels1And2(false).catch(() => {});
   }
 
   if (document.readyState === 'loading') {
@@ -1671,6 +2967,13 @@
 
   $('#resetButton')?.addEventListener('click', () => {
     stopPadPlayback();
+    setMixerHiddenState(false);
+    shortcutKeyOffset = 0;
+
+    activeInputRoute = '1';
+    $$('.input-target-select').forEach(sel => {
+      sel.value = '1';
+    });
 
     for (const n of [...activeChannelIds, 5]) {
       const strip = $(`.channel-strip[data-channel="${n}"]`);
@@ -1684,7 +2987,7 @@
         });
       }
 
-      const pan = $(`[data-pan="${n}"]`);
+      const pan = strip ? $('[data-pan]', strip) : $(`[data-pan="${n}"]`);
       if (pan) {
         pan.value = 0;
         updatePan(pan);
@@ -1726,73 +3029,29 @@
     }
 
     currentDuckDepth = 0;
-    window.setBrowserSourceLevel(1.5);
+    wireUsbSplitterToChannels();
+    pushChannel3ToBrowser(defaults[3].level);
     refreshChannelGains();
     masterOutputGain();
+    syncShortcutPanelState();
+    syncAudioDialogUI();
 
     notify('Semua level dan efek dikembalikan ke pengaturan awal.');
   });
 
-  $$('.channel-fader').forEach(input => {
-    const channelNum = Number(input.dataset.channel);
-    const minVal = Number(input.min || 0);
-    const maxVal = Number(input.max || 100);
-    const span = maxVal - minVal || 100;
+  // Aktifkan interaksi fader HANYA melalui kepala fader (.fader-cap)
+  initCapOnlyFaders();
 
-    const pxForFullRange = 230;
+  // Aktifkan pemilih target input (In 1 / In 2 / In 1+2)
+  initInputTargetSelects();
 
-    let activePointerId = null;
-    let lastY = 0;
-    let floatVal = Number(input.value || defaults[channelNum]?.level || 78);
+  // Aktifkan bottom dock bar + ganti nama & warna BG saat klik dua kali (khusus channel)
+  initBottomDockAndLabels();
 
-    const commitFaderValue = nextVal => {
-      const clamped = Math.max(minVal, Math.min(maxVal, nextVal));
-      const rounded = Math.round(clamped * 2) / 2;
-      floatVal = clamped;
-      input.value = String(rounded);
-      applyLevel(channelNum, rounded);
-    };
+  // Aktifkan toggle Hide / Show halaman mixer + panel shortcut kontrol cepat
+  initBottomHideToggle();
 
-    input.addEventListener('pointerdown', e => {
-      activePointerId = e.pointerId;
-      lastY = e.clientY;
-      floatVal = Number(input.value || 0);
-      e.preventDefault();
-      try {
-        input.setPointerCapture?.(e.pointerId);
-      } catch (_) {}
-    });
-
-    input.addEventListener('pointermove', e => {
-      if (activePointerId !== e.pointerId) return;
-      const dy = lastY - e.clientY;
-      lastY = e.clientY;
-      commitFaderValue(floatVal + (dy / pxForFullRange) * span);
-    });
-
-    const releaseFader = e => {
-      if (activePointerId === e.pointerId) {
-        activePointerId = null;
-        try {
-          input.releasePointerCapture?.(e.pointerId);
-        } catch (_) {}
-      }
-    };
-
-    input.addEventListener('pointerup', releaseFader);
-    input.addEventListener('pointercancel', releaseFader);
-
-    input.addEventListener('input', () => {
-      floatVal = Number(input.value || 0);
-      applyLevel(channelNum, input.value);
-    });
-
-    input.addEventListener('change', () => {
-      commitFaderValue(Number(input.value));
-    });
-  });
-
-  $$('[data-pan]').forEach(input => {
+  $$('.channel-strip[data-channel] [data-pan], [data-pan]').forEach(input => {
     const wrap = input.closest('.pan-slider-wrap') || input.parentElement;
     let activePointerId = null;
 
@@ -1863,7 +3122,7 @@
 
     const syncFromInput = () => {
       currentFloatVal = Number(input.value || 0);
-      applyEffect(input);
+      applyFxToRoute(fx, currentFloatVal, ch);
     };
 
     input.addEventListener('input', syncFromInput);
@@ -1895,7 +3154,7 @@
       const maxVal = Number(input.max || 100);
       currentFloatVal = Math.max(minVal, Math.min(maxVal, currentFloatVal + delta * stepPerPx));
 
-      applyEffect(input, currentFloatVal);
+      applyFxToRoute(fx, currentFloatVal, ch);
     });
 
     const endDrag = e => {
@@ -1920,10 +3179,14 @@
 
       if (n === 5) {
         masterOutputGain();
+        syncShortcutPanelState();
         return;
       }
 
-      if (!graph) return;
+      if (!graph) {
+        syncShortcutPanelState();
+        return;
+      }
 
       if (button.dataset.toggle === 'mute') {
         graph.mute = button.classList.contains('active');
@@ -1932,6 +3195,7 @@
       }
 
       refreshChannelGains();
+      syncShortcutPanelState();
     });
   });
 
@@ -1945,8 +3209,14 @@
 
       const n = Number(button.dataset.channel);
       const key = button.dataset.insert;
-      const graph = channels.get(n);
 
+      if ((n === 1 || n === 2) && activeInputRoute === '1+2') {
+        const nextState = !button.classList.contains('active');
+        await toggleInsertOnRoute(key, nextState, n);
+        return;
+      }
+
+      const graph = channels.get(n);
       button.classList.toggle('active');
       const isActive = button.classList.contains('active');
 
@@ -1954,6 +3224,8 @@
         graph.inserts.state[key] = isActive;
         graph.inserts.rebuild();
       }
+
+      syncShortcutPanelState();
     });
   });
 
@@ -2074,21 +3346,23 @@
       setFader(n, faderInput.value);
     }
   }
-  $$('[data-pan]').forEach(input => updatePan(input));
+  $$('.channel-strip[data-channel] [data-pan], [data-pan]').forEach(input => updatePan(input));
 
   // --------------------------------------------------
   // VISIBILITY & CLEANUP
   // --------------------------------------------------
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'visible' && mixerAutoResumeEnabled) {
       window.refreshAudioOutputRoute().catch(() => {});
     }
   });
 
   window.addEventListener('pagehide', () => {
+    closeBottomLabelEditor();
     window.stopBrowserPcm();
     stopPadPlayback();
+    disconnectUsbInterfaceGraph();
 
     if (padUrl) {
       URL.revokeObjectURL(padUrl);
