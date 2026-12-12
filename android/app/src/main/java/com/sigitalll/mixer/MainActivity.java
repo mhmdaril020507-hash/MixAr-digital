@@ -98,7 +98,7 @@ public class MainActivity extends BridgeActivity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MixerBridge mixerBridge = new MixerBridge();
 
-    private static final String HOME_HTML = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial=1'>" +
+    private static final String HOME_HTML = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
         "<style>body{margin:0;background:#1e2024;color:#e8eaed;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:16px;box-sizing:border-box}" +
         "h2{font-weight:600;font-size:17px;margin-bottom:14px;color:#f1f3f4}" +
         ".search-row{display:flex;width:100%;max-width:460px;gap:8px;margin-bottom:18px}" +
@@ -378,7 +378,7 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
+                finish();
             }
         });
     }
