@@ -1,0 +1,30 @@
+<section class="pad-detail-panel" id="padDetailPanel" aria-label="Soundboard Pad" aria-hidden="true">
+  <header class="pad-panel-header">
+    <div class="pad-title-group">
+      <span class="pad-led active" id="padPowerLed"></span>
+      <h3>CH 6 — SOUNDBOARD PAD</h3>
+    </div>
+    <div class="pad-header-actions">
+      <button type="button" class="pad-util-btn" id="padEditModeBtn">EDIT / LOAD</button>
+      <button type="button" class="pad-util-btn danger" id="padStopAllBtn">■ STOP ALL</button>
+      <button type="button" class="pad-close-btn" id="padCloseBtn">✕</button>
+    </div>
+  </header>
+  
+  <div class="pad-bank-bar">
+    <button type="button" class="pad-bank-btn active" data-bank="A">BANK A (LIVE)</button>
+    <button type="button" class="pad-bank-btn" data-bank="B">BANK B (SFX)</button>
+    <button type="button" class="pad-bank-btn" data-bank="C">BANK C (USER)</button>
+  </div>
+  
+  <div class="pad-grid" id="padGrid"></div>
+  
+  <footer class="pad-footer-bar">
+    <span class="pad-hint" id="padHintText">Ketuk pad untuk memutar · Aktifkan EDIT / LOAD untuk ganti audio</span>
+    <div class="pad-master-vol">
+      <label for="padMasterVolume">PAD VOL</label>
+      <input type="range" id="padMasterVolume" min="0" max="100" value="78">
+      <span id="padMasterVolVal">78%</span>
+    </div>
+  </footer>
+</section>
