@@ -3,19 +3,24 @@ package com.sigitalll.mixer;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 
 public class MediaCaptureService extends android.app.Service {
 
+    private static final String TAG = "MediaCaptureService";
     public static final String ACTION_STOP = "com.sigitalll.mixer.action.STOP_MEDIA_CAPTURE";
     private static final String CHANNEL_ID = "MediaCaptureChannel_v2";
     private static final int NOTIFICATION_ID = 1;
+
+    private boolean isForegroundStarted = false;
 
     @Override
     public void onCreate() {
@@ -27,6 +32,7 @@ public class MediaCaptureService extends android.app.Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            isForegroundStarted = false;
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
             stopSelfResult(startId);
             return START_NOT_STICKY;
@@ -36,21 +42,47 @@ public class MediaCaptureService extends android.app.Service {
     }
 
     private void startAsForeground() {
+        if (isForegroundStarted) {
+            return;
+        }
+
+        Intent stopIntent = new Intent(this, MediaCaptureService.class);
+        stopIntent.setAction(ACTION_STOP);
+
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent stopPendingIntent = PendingIntent.getService(
+            this,
+            NOTIFICATION_ID,
+            stopIntent,
+            pendingFlags
+        );
+
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Sigitalll Mixer")
             .setContentText("Audio browser aktif di mixer...")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
             .build();
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            );
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            isForegroundStarted = true;
+        } catch (SecurityException ex) {
+            Log.e(TAG, "Gagal memulai foreground service media projection", ex);
+            isForegroundStarted = false;
+            stopSelf();
         }
     }
 
@@ -70,6 +102,7 @@ public class MediaCaptureService extends android.app.Service {
 
     @Override
     public void onDestroy() {
+        isForegroundStarted = false;
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
