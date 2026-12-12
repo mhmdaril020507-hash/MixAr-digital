@@ -3,6 +3,7 @@ package com.sigitalll.mixer;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -48,11 +49,15 @@ import com.getcapacitor.BridgeActivity;
 import org.json.JSONObject;
 
 import java.net.URLEncoder;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 public class MainActivity extends BridgeActivity {
 
     private static final String TAG = "MixerAudio";
+    private static final String PREFS_NAME = "sigitalll_native_prefs";
+    private static final String KEY_CANCELED_USB = "canceled_usb_devices";
     private static final float DEFAULT_BROWSER_WEIGHT = 0.48f;
     private static final int REQ_AUDIO_PERMISSION = 1001;
 
@@ -75,11 +80,14 @@ public class MainActivity extends BridgeActivity {
     private boolean isDesktopMode = false;
     private boolean pcmBridgeActive = false;
     private boolean isSyncingVolumeFromMixer = false;
+    private boolean directUsbEnabled = true;
 
     private float currentBrowserVolume = 1.0f;
     private float defaultSplitWeight = DEFAULT_BROWSER_WEIGHT;
     private float currentBrowserWeight = DEFAULT_BROWSER_WEIGHT;
     private String preferredHomeUrl = "home";
+    private String lastDetectedUsbKey = "";
+    private PermissionRequest pendingWebPermissionRequest;
 
     private float lastSplitRawY = 0f;
     private long lastDividerTapTime = 0L;
@@ -187,11 +195,39 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private SharedPreferences getNativePrefs() {
+        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private Set<String> getCanceledUsbSet() {
+        Set<String> stored = getNativePrefs().getStringSet(KEY_CANCELED_USB, null);
+        return stored != null ? new HashSet<>(stored) : new HashSet<>();
+    }
+
+    private void markUsbDeviceCanceled(String deviceKey) {
+        if (deviceKey == null || deviceKey.trim().isEmpty()) return;
+        Set<String> updated = getCanceledUsbSet();
+        updated.add(deviceKey.trim().toLowerCase(Locale.US));
+        getNativePrefs().edit().putStringSet(KEY_CANCELED_USB, updated).apply();
+    }
+
+    private void clearUsbDeviceCanceled(String deviceKey) {
+        if (deviceKey == null || deviceKey.trim().isEmpty()) return;
+        Set<String> updated = getCanceledUsbSet();
+        if (updated.remove(deviceKey.trim().toLowerCase(Locale.US))) {
+            getNativePrefs().edit().putStringSet(KEY_CANCELED_USB, updated).apply();
+        }
+    }
+
+    private boolean isUsbDeviceCanceled(String deviceKey) {
+        if (deviceKey == null || deviceKey.trim().isEmpty()) return false;
+        return getCanceledUsbSet().contains(deviceKey.trim().toLowerCase(Locale.US));
+    }
+
     private void setupAudioSystem() {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (audioManager == null) return;
 
-        // Minta Audio Focus agar pemutaran audio tidak terhenti
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             AudioAttributes attrs = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -211,7 +247,6 @@ public class MainActivity extends BridgeActivity {
             audioManager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
         }
 
-        // Pantau hotplug perangkat USB Audio & Headset kabel
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             audioDeviceCallback = new AudioDeviceCallback() {
                 @Override
@@ -221,11 +256,35 @@ public class MainActivity extends BridgeActivity {
 
                 @Override
                 public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                    if (removedDevices != null) {
+                        for (AudioDeviceInfo dev : removedDevices) {
+                            int t = dev.getType();
+                            if (t == AudioDeviceInfo.TYPE_USB_DEVICE
+                                    || t == AudioDeviceInfo.TYPE_USB_ACCESSORY
+                                    || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && t == AudioDeviceInfo.TYPE_USB_HEADSET)) {
+                                String key = buildUsbDeviceKey(dev);
+                                clearUsbDeviceCanceled(key);
+                            }
+                        }
+                    }
                     notifyNativeUsbDevicesChanged();
                 }
             };
             audioManager.registerAudioDeviceCallback(audioDeviceCallback, mainHandler);
         }
+    }
+
+    private String buildUsbDeviceKey(AudioDeviceInfo dev) {
+        if (dev == null) return "";
+        CharSequence prod = dev.getProductName();
+        String name = prod != null ? prod.toString().trim() : "";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            String addr = dev.getAddress();
+            if (addr != null && !addr.trim().isEmpty()) {
+                return name + "#" + addr.trim();
+            }
+        }
+        return name.isEmpty() ? ("usb_id_" + dev.getId()) : name;
     }
 
     private void notifyNativeUsbDevicesChanged() {
@@ -235,6 +294,7 @@ public class MainActivity extends BridgeActivity {
         AudioDeviceInfo[] outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
 
         String usbName = "";
+        String usbKey = "";
         int sampleRate = 48000;
         boolean hasUsb = false;
         boolean hasWired = false;
@@ -246,6 +306,7 @@ public class MainActivity extends BridgeActivity {
                     || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_USB_HEADSET)) {
                 hasUsb = true;
                 usbName = dev.getProductName() != null ? dev.getProductName().toString() : "USB Audio Interface";
+                usbKey = buildUsbDeviceKey(dev);
                 int[] rates = dev.getSampleRates();
                 if (rates != null && rates.length > 0) {
                     sampleRate = rates[rates.length - 1];
@@ -264,6 +325,7 @@ public class MainActivity extends BridgeActivity {
                         || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_USB_HEADSET)) {
                     hasUsb = true;
                     usbName = dev.getProductName() != null ? dev.getProductName().toString() : "USB DAC / Interface";
+                    usbKey = buildUsbDeviceKey(dev);
                     break;
                 } else if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) {
                     hasWired = true;
@@ -271,11 +333,22 @@ public class MainActivity extends BridgeActivity {
             }
         }
 
+        if (hasUsb && !usbKey.isEmpty() && !usbKey.equals(lastDetectedUsbKey)) {
+            lastDetectedUsbKey = usbKey;
+        } else if (!hasUsb) {
+            lastDetectedUsbKey = "";
+        }
+
+        boolean canceledForDevice = hasUsb && isUsbDeviceCanceled(usbKey);
+
         try {
             JSONObject info = new JSONObject();
             info.put("hasUsb", hasUsb);
             info.put("hasWired", hasWired);
             info.put("deviceName", usbName);
+            info.put("deviceKey", usbKey);
+            info.put("canceledByUser", canceledForDevice);
+            info.put("directUsbEnabled", directUsbEnabled);
             info.put("sampleRate", sampleRate);
 
             evalMixerJs(
@@ -317,9 +390,25 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_AUDIO_PERMISSION && grantResults.length > 0
-                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            notifyNativeUsbDevicesChanged();
+        if (requestCode == REQ_AUDIO_PERMISSION) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted && !lastDetectedUsbKey.isEmpty()) {
+                markUsbDeviceCanceled(lastDetectedUsbKey);
+            }
+            if (pendingWebPermissionRequest != null) {
+                PermissionRequest req = pendingWebPermissionRequest;
+                pendingWebPermissionRequest = null;
+                try {
+                    if (granted) {
+                        req.grant(req.getResources());
+                    } else {
+                        req.deny();
+                    }
+                } catch (Exception ignored) {}
+            }
+            if (granted) {
+                notifyNativeUsbDevicesChanged();
+            }
         }
     }
 
@@ -524,14 +613,14 @@ public class MainActivity extends BridgeActivity {
         browserWebView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                resetBrowserAudioBridge();
                 view.loadUrl(url);
                 return true;
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                pcmBridgeActive = false;
-                evalMixerJs("if(typeof window.stopBrowserPcm==='function'){window.stopBrowserPcm();}");
+                resetBrowserAudioBridge();
                 if (pageProgressBar != null) {
                     pageProgressBar.setVisibility(View.VISIBLE);
                     pageProgressBar.setProgress(15);
@@ -568,15 +657,45 @@ public class MainActivity extends BridgeActivity {
 
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
+                if (request == null) return;
                 runOnUiThread(() -> {
-                    try {
-                        request.grant(request.getResources());
-                    } catch (Exception ignored) {}
+                    String[] requested = request.getResources();
+                    boolean needsAudio = false;
+                    if (requested != null) {
+                        for (String res : requested) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                needsAudio = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!needsAudio) {
+                        try {
+                            request.deny();
+                        } catch (Exception ignored) {}
+                        return;
+                    }
+
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                            == PackageManager.PERMISSION_GRANTED) {
+                        try {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                        } catch (Exception ignored) {}
+                    } else {
+                        pendingWebPermissionRequest = request;
+                        ensureRecordAudioPermission();
+                    }
                 });
             }
         });
 
         loadHomePage();
+    }
+
+    private void resetBrowserAudioBridge() {
+        pcmBridgeActive = false;
+        evalMixerJs("if(typeof window.stopBrowserPcm==='function'){window.stopBrowserPcm();}");
     }
 
     private void applySplitWeights(float targetBrowserWeight) {
@@ -654,8 +773,7 @@ public class MainActivity extends BridgeActivity {
                     null
                 );
             }
-            pcmBridgeActive = false;
-            evalMixerJs("if(typeof window.stopBrowserPcm==='function'){window.stopBrowserPcm();}");
+            resetBrowserAudioBridge();
 
             if (mainWebViewContainer.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams mParams = (LinearLayout.LayoutParams) mainWebViewContainer.getLayoutParams();
@@ -768,23 +886,44 @@ public class MainActivity extends BridgeActivity {
             "}" +
             "if (!window.__sigitalllListenersBound) {" +
             "  window.__sigitalllListenersBound = true;" +
-            "  document.addEventListener('play', function(e) {" +
-            "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
-            "      attachMedia(e.target);" +
-            "    }" +
-            "  }, true);" +
-            "  document.addEventListener('pause', function(e) {" +
+            "  var stopMediaEvt = function(e) {" +
             "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
             "      if (window.AndroidBridge && typeof window.AndroidBridge.notifyBrowserMediaStopped === 'function') {" +
             "        window.AndroidBridge.notifyBrowserMediaStopped();" +
             "      }" +
             "    }" +
+            "  };" +
+            "  document.addEventListener('play', function(e) {" +
+            "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
+            "      attachMedia(e.target);" +
+            "    }" +
             "  }, true);" +
+            "  document.addEventListener('pause', stopMediaEvt, true);" +
+            "  document.addEventListener('ended', stopMediaEvt, true);" +
+            "  document.addEventListener('emptied', stopMediaEvt, true);" +
             "  document.addEventListener('loadedmetadata', function(e) {" +
             "    if (e && e.target && (e.target.tagName === 'VIDEO' || e.target.tagName === 'AUDIO')) {" +
             "      attachMedia(e.target);" +
             "    }" +
             "  }, true);" +
+            "  var lastHref = location.href;" +
+            "  var onNavChange = function() {" +
+            "    if (location.href !== lastHref) {" +
+            "      lastHref = location.href;" +
+            "      if (window.AndroidBridge && typeof window.AndroidBridge.notifyBrowserMediaStopped === 'function') {" +
+            "        window.AndroidBridge.notifyBrowserMediaStopped();" +
+            "      }" +
+            "    }" +
+            "  };" +
+            "  var origPush = history.pushState;" +
+            "  if (typeof origPush === 'function') {" +
+            "    history.pushState = function() { var res = origPush.apply(this, arguments); onNavChange(); return res; };" +
+            "  }" +
+            "  var origReplace = history.replaceState;" +
+            "  if (typeof origReplace === 'function') {" +
+            "    history.replaceState = function() { var res = origReplace.apply(this, arguments); onNavChange(); return res; };" +
+            "  }" +
+            "  window.addEventListener('popstate', onNavChange);" +
             "  window.__sigitalllScanTimer = setInterval(scanAllMedia, 1500);" +
             "}" +
             "scanAllMedia();" +
@@ -794,8 +933,7 @@ public class MainActivity extends BridgeActivity {
 
     private void loadHomePage() {
         if (browserWebView == null) return;
-        pcmBridgeActive = false;
-        evalMixerJs("if(typeof window.stopBrowserPcm==='function'){window.stopBrowserPcm();}");
+        resetBrowserAudioBridge();
 
         if (preferredHomeUrl != null && !preferredHomeUrl.equals("home") && preferredHomeUrl.startsWith("http")) {
             navigateUrl(preferredHomeUrl);
@@ -824,6 +962,60 @@ public class MainActivity extends BridgeActivity {
     @JavascriptInterface
     public void requestMicPermission() {
         runOnUiThread(this::ensureRecordAudioPermission);
+    }
+
+    @JavascriptInterface
+    public void recordUsbPermissionCanceled(String deviceKey) {
+        markUsbDeviceCanceled(deviceKey);
+    }
+
+    @JavascriptInterface
+    public void resetUsbPermissionCycle() {
+        runOnUiThread(() -> {
+            if (!lastDetectedUsbKey.isEmpty()) {
+                clearUsbDeviceCanceled(lastDetectedUsbKey);
+            }
+            notifyNativeUsbDevicesChanged();
+        });
+    }
+
+    @JavascriptInterface
+    public void setDirectUsbEnabled(boolean enabled) {
+        runOnUiThread(() -> {
+            boolean prev = directUsbEnabled;
+            directUsbEnabled = enabled;
+            if (prev && !enabled && !lastDetectedUsbKey.isEmpty()) {
+                markUsbDeviceCanceled(lastDetectedUsbKey);
+            } else if (!prev && enabled && !lastDetectedUsbKey.isEmpty()) {
+                clearUsbDeviceCanceled(lastDetectedUsbKey);
+            }
+            notifyNativeUsbDevicesChanged();
+        });
+    }
+
+    @JavascriptInterface
+    public void setAudioBufferConfig(String bufferSize, float transferMs, int queueCount, String bufferMode, String cpuPriority) {
+        runOnUiThread(() -> {
+            try {
+                JSONObject cfg = new JSONObject();
+                cfg.put("bufferSize", bufferSize != null ? bufferSize : "auto");
+                cfg.put("transferMs", transferMs);
+                cfg.put("queueCount", queueCount);
+                cfg.put("bufferMode", bufferMode != null ? bufferMode : "stable");
+                cfg.put("cpuPriority", cpuPriority != null ? cpuPriority : "max");
+                evalMixerJs("if(typeof window.onNativeAudioBufferConfig==='function'){window.onNativeAudioBufferConfig(" + cfg.toString() + ");}");
+            } catch (Exception e) {
+                Log.e(TAG, "Gagal kirim konfigurasi buffer", e);
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void setAudioOutputPath(String outputPath) {
+        runOnUiThread(() -> {
+            String safePath = (outputPath != null && !outputPath.isEmpty()) ? outputPath : "media";
+            evalMixerJs("if(typeof window.onNativeOutputPathChanged==='function'){window.onNativeOutputPathChanged('" + safePath + "');}");
+        });
     }
 
     @JavascriptInterface
