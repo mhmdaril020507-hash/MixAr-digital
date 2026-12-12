@@ -1,7 +1,7 @@
 {
   "appId": "com.sigitalll.mixer",
   "appName": "Mixer Sigitalll",
-  "webDir": ".",
+  "webDir": "www",
   "server": {
     "androidScheme": "https",
     "cleartext": true
