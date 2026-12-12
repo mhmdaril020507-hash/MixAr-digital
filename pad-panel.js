@@ -7,14 +7,19 @@
   const padHintText = document.getElementById("padHintText");
   const padMasterVol = document.getElementById("padMasterVolume");
   const padMasterVolVal = document.getElementById("padMasterVolVal");
-  const padFileInput = document.getElementById("padAudioFile");
 
   if (!padPanel || !padGrid) return;
+
+  // Input file khusus slot pad agar tidak bentrok dengan listener #padAudioFile milik engine inti
+  const padSlotFileInput = document.createElement("input");
+  padSlotFileInput.type = "file";
+  padSlotFileInput.accept = "audio/*";
+  padSlotFileInput.hidden = true;
+  document.body.appendChild(padSlotFileInput);
 
   const LONG_PRESS_MS = 600;
   const DRAG_THRESHOLD_PX = 10;
 
-  // Efek suara live TikTok + slot kosong '+' untuk tambah audio dari perangkat
   const BANK_DATA = {
     A: [
       { id: "A1", name: "Tepuk Tangan", sub: "Apresiasi / Intro", mode: "ONE", color: "#c7fa54", synth: "applause" },
@@ -69,7 +74,6 @@
   let faderPercent = 78;
   const activeVoices = new Map();
 
-  // Elemen menu aksi tekan lama & ghost drag ala ikon HP
   let contextMenuEl = null;
   let dragGhostEl = null;
   let activeDragState = null;
@@ -112,10 +116,8 @@
       if (!contextMenuSlot) return;
       pendingEditSlot = contextMenuSlot;
       hideContextMenu();
-      if (padFileInput) {
-        padFileInput.value = "";
-        padFileInput.click();
-      }
+      padSlotFileInput.value = "";
+      padSlotFileInput.click();
     });
 
     contextMenuEl.querySelector("#padCtxModeBtn").addEventListener("click", () => {
@@ -134,7 +136,6 @@
       if (!contextMenuSlot) return;
       stopSlot(contextMenuSlot.id);
       delete contextMenuSlot.audioBuffer;
-      delete contextMenuSlot.audioUrl;
       delete contextMenuSlot.synth;
       contextMenuSlot.empty = true;
       contextMenuSlot.mode = "ONE";
@@ -715,19 +716,12 @@
 
   function pickFileForSlot(slot) {
     pendingEditSlot = slot;
-    if (padFileInput) {
-      padFileInput.value = "";
-      padFileInput.click();
-    }
+    padSlotFileInput.value = "";
+    padSlotFileInput.click();
   }
 
   function onTapSlot(slot) {
-    if (slot.empty) {
-      pickFileForSlot(slot);
-      return;
-    }
-
-    if (isEditMode) {
+    if (slot.empty || isEditMode) {
       pickFileForSlot(slot);
       return;
     }
@@ -744,7 +738,6 @@
     }
   }
 
-  // Tahan lalu geser untuk memindahkan posisi pad di dalam bank aktif
   function swapSlotsByIndex(fromIndex, toIndex) {
     const list = BANK_DATA[currentBank];
     if (!Array.isArray(list)) return;
@@ -810,7 +803,6 @@
         ghost.style.left = `${e.clientX}px`;
         ghost.style.top = `${e.clientY}px`;
 
-        // Sorot slot target di bawah jari/kursor
         const targetEl = document.elementFromPoint(e.clientX, e.clientY);
         const targetBtn = targetEl ? targetEl.closest(".sound-pad-btn[data-pad-index]") : null;
         padGrid.querySelectorAll(".sound-pad-btn").forEach(el => {
@@ -997,39 +989,37 @@
     });
   }
 
-  if (padFileInput) {
-    padFileInput.addEventListener("change", async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file || !pendingEditSlot) return;
+  padSlotFileInput.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !pendingEditSlot) return;
 
-      const ctx = ensureAudioGraph();
-      if (!ctx) return;
+    const ctx = ensureAudioGraph();
+    if (!ctx) return;
 
-      try {
-        const arrayBuf = await file.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(arrayBuf);
-        stopSlot(pendingEditSlot.id);
-        pendingEditSlot.audioBuffer = decoded;
-        pendingEditSlot.empty = false;
-        delete pendingEditSlot.synth;
-        pendingEditSlot.name = file.name.replace(/\.[^/.]+$/, "").slice(0, 18) || "Audio File";
-        pendingEditSlot.sub = `${decoded.duration.toFixed(1)}s · File HP`;
-        pendingEditSlot.color = "#3a86ff";
-        isEditMode = false;
-        if (padEditModeBtn) padEditModeBtn.classList.remove("active");
-        if (padHintText) {
-          padHintText.textContent = "Ketuk pad · Tahan sebentar untuk ganti/hapus · Tahan & geser untuk pindah";
-        }
-        renderPads();
-      } catch (_) {
-        if (padHintText) {
-          padHintText.textContent = "Gagal memuat file audio. Gunakan format MP3, WAV, atau OGG.";
-        }
-      } finally {
-        pendingEditSlot = null;
+    try {
+      const arrayBuf = await file.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrayBuf);
+      stopSlot(pendingEditSlot.id);
+      pendingEditSlot.audioBuffer = decoded;
+      pendingEditSlot.empty = false;
+      delete pendingEditSlot.synth;
+      pendingEditSlot.name = file.name.replace(/\.[^/.]+$/, "").slice(0, 18) || "Audio File";
+      pendingEditSlot.sub = `${decoded.duration.toFixed(1)}s · File HP`;
+      pendingEditSlot.color = "#3a86ff";
+      isEditMode = false;
+      if (padEditModeBtn) padEditModeBtn.classList.remove("active");
+      if (padHintText) {
+        padHintText.textContent = "Ketuk pad · Tahan sebentar untuk ganti/hapus · Tahan & geser untuk pindah";
       }
-    });
-  }
+      renderPads();
+    } catch (_) {
+      if (padHintText) {
+        padHintText.textContent = "Gagal memuat file audio. Gunakan format MP3, WAV, atau OGG.";
+      }
+    } finally {
+      pendingEditSlot = null;
+    }
+  });
 
   if (padHintText) {
     padHintText.textContent = "Ketuk pad · Tahan sebentar untuk ganti/hapus · Tahan & geser untuk pindah";
