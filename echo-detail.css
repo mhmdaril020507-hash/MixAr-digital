@@ -13,6 +13,10 @@
   -webkit-user-select: none;
 }
 
+.echo-detail-panel:not(.is-open) {
+  display: none;
+}
+
 .echo-detail-panel.is-open {
   display: block;
   position: fixed;
@@ -21,7 +25,7 @@
   transform: translate(-50%, -50%);
   width: calc(100% - 24px);
   max-width: 680px;
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 24px);
   overflow-y: auto;
   z-index: 1200;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78);
