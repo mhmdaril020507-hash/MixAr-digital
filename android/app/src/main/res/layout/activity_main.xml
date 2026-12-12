@@ -1,146 +1,176 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#0d0f12">
+    android:background="#14171c"
+    android:fitsSystemWindows="true"
+    tools:context=".MainActivity">
 
-    <!-- PANEL ATAS: IN-APP BROWSER -->
     <LinearLayout
-        android:id="@+id/browserPanel"
+        android:id="@+id/mainContainer"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="0.48"
+        android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="#1f2124"
-        android:visibility="visible">
+        android:background="#14171c">
 
-        <!-- Address Bar & Navigasi Browser -->
-        <LinearLayout
+        <!-- Progress bar pemuatan WebView / browser -->
+        <ProgressBar
+            android:id="@+id/pageProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:background="#17191c">
+            android:layout_height="3dp"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="#c7fa54"
+            android:progressBackgroundTint="#262b33"
+            android:visibility="gone" />
 
-            <Button
-                android:id="@+id/btnBack"
-                android:layout_width="32dp"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:background="@android:color/transparent"
-                android:text="‹"
-                android:textColor="#e8eaed"
-                android:textSize="18sp" />
-
-            <Button
-                android:id="@+id/btnForward"
-                android:layout_width="32dp"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:background="@android:color/transparent"
-                android:text="›"
-                android:textColor="#e8eaed"
-                android:textSize="18sp" />
-
-            <Button
-                android:id="@+id/btnReload"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:background="@android:color/transparent"
-                android:text="↻"
-                android:textColor="#e8eaed"
-                android:textSize="15sp" />
-
-            <Button
-                android:id="@+id/btnHome"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:background="@android:color/transparent"
-                android:text="⌂"
-                android:textColor="#e8eaed"
-                android:textSize="15sp" />
-
-            <EditText
-                android:id="@+id/urlInput"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="#292c30"
-                android:hint="Search or type an address"
-                android:textColorHint="#9aa0a6"
-                android:textColor="#ffffff"
-                android:textSize="12sp"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:singleLine="true"
-                android:imeOptions="actionGo"
-                android:inputType="textUri" />
-
-            <Button
-                android:id="@+id/btnToggleSize"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:background="@android:color/transparent"
-                android:text="⇅"
-                android:textColor="#c7fa54"
-                android:textSize="14sp" />
-
-            <Button
-                android:id="@+id/btnCloseBrowser"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:background="@android:color/transparent"
-                android:text="✕"
-                android:textColor="#9aa0a6"
-                android:textSize="14sp" />
-        </LinearLayout>
-
-        <!-- WebView Perender Web / YouTube -->
+        <!-- WebView utama antarmuka mixer digital -->
         <WebView
-            android:id="@+id/browserWebView"
+            android:id="@+id/mixerWebView"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="#202124" />
+            android:background="#14171c"
+            android:overScrollMode="never" />
+
+        <!-- Panel browser split-screen (dikontrol secara dinamis dari MainActivity / setSplitWeight) -->
+        <LinearLayout
+            android:id="@+id/browserSplitContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0"
+            android:orientation="vertical"
+            android:background="#181c22"
+            android:visibility="gone">
+
+            <!-- Pemisah horizontal tipis -->
+            <View
+                android:id="@+id/splitDivider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#343b46" />
+
+            <!-- Toolbar navigasi browser -->
+            <LinearLayout
+                android:id="@+id/browserToolbar"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:background="#1f242c">
+
+                <ImageButton
+                    android:id="@+id/btnBrowserHome"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Beranda"
+                    android:src="@android:drawable/ic_menu_compass"
+                    app:tint="#c7fa54" />
+
+                <ImageButton
+                    android:id="@+id/btnBrowserBack"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Kembali"
+                    android:src="@android:drawable/ic_media_previous"
+                    app:tint="#e6edf3" />
+
+                <ImageButton
+                    android:id="@+id/btnBrowserReload"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Muat ulang"
+                    android:src="@android:drawable/ic_popup_sync"
+                    app:tint="#e6edf3" />
+
+                <EditText
+                    android:id="@+id/browserUrlInput"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:background="#14171c"
+                    android:hint="Masukkan URL atau kata kunci..."
+                    android:textColor="#f3f5f7"
+                    android:textColorHint="#7e8794"
+                    android:textSize="12sp"
+                    android:fontFamily="monospace"
+                    android:singleLine="true"
+                    android:imeOptions="actionGo"
+                    android:inputType="textUri" />
+
+                <ImageButton
+                    android:id="@+id/btnBrowserClose"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Tutup browser"
+                    android:src="@android:drawable/ic_menu_close_clear_cancel"
+                    app:tint="#ff9b9b" />
+            </LinearLayout>
+
+            <!-- WebView konten browser -->
+            <WebView
+                android:id="@+id/browserWebView"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="#0d0f12" />
+        </LinearLayout>
+
+        <!-- Bar status bawah -->
+        <LinearLayout
+            android:id="@+id/bottomStatusBar"
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:background="#1a1d22">
+
+            <View
+                android:id="@+id/nativeAudioDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="#c7fa54" />
+
+            <TextView
+                android:id="@+id/nativeAudioStatusText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:fontFamily="monospace"
+                android:text="MIXER READY · 48 kHz"
+                android:textColor="#aeb8c4"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/nativeLatencyText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="LATENCY: -- ms"
+                android:textColor="#5bd6cf"
+                android:textSize="10sp" />
+        </LinearLayout>
+
     </LinearLayout>
 
-    <!-- GARIS SERET PUTIH DI ANTARA BROWSER DAN MIXER -->
-    <View
-        android:id="@+id/splitDivider"
-        android:layout_width="match_parent"
-        android:layout_height="14dp"
-        android:background="@drawable/bg_white_split_bar"
-        android:clickable="true"
-        android:focusable="true"
-        android:contentDescription="Geser untuk mengatur tinggi browser dan mixer" />
-
-    <!-- PANEL BAWAH: CONTAINER CAPACITOR (MIXER) -->
-    <LinearLayout
-        android:id="@+id/mainWebViewContainer"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="0.52"
-        android:orientation="vertical" />
-
-</LinearLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
