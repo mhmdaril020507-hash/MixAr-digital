@@ -122,10 +122,6 @@
 
   function initSettingsModule() {
     const dialog = document.getElementById('settingsDialog');
-    const openBtn = document.getElementById('openSettingsButton') || document.querySelector('.top-tab[data-tab="settings"]');
-    const closeBtn = document.getElementById('closeSettingsButton');
-    const saveBtn = document.getElementById('saveSettingsButton');
-    const resetBtn = document.getElementById('resetSettingsButton');
     const resetUsbProfileBtn = document.getElementById('resetUsbProfileButton');
 
     const elLang = document.getElementById('setLanguage');
@@ -327,21 +323,37 @@
     }
 
     function openSettingsDialog() {
+      const dlg = document.getElementById('settingsDialog');
       previousActiveTab = getCurrentActiveTab();
       syncForm(loadSettings());
       setActiveTab('settings');
-      if (dialog && typeof dialog.showModal === 'function') {
-        if (!dialog.open) dialog.showModal();
-      } else if (dialog) {
-        dialog.setAttribute('open', '');
+      if (!dlg) return;
+
+      if (typeof dlg.showModal === 'function') {
+        if (!dlg.open) {
+          try {
+            dlg.showModal();
+          } catch (_) {
+            dlg.setAttribute('open', '');
+          }
+        }
+      } else {
+        dlg.setAttribute('open', '');
       }
     }
 
     function closeSettingsDialog() {
-      if (dialog && typeof dialog.close === 'function') {
-        if (dialog.open) dialog.close();
-      } else if (dialog) {
-        dialog.removeAttribute('open');
+      const dlg = document.getElementById('settingsDialog');
+      if (dlg) {
+        if (typeof dlg.close === 'function' && dlg.open) {
+          try {
+            dlg.close();
+          } catch (_) {
+            dlg.removeAttribute('open');
+          }
+        } else {
+          dlg.removeAttribute('open');
+        }
       }
       setActiveTab(previousActiveTab || 'scene');
     }
@@ -479,25 +491,40 @@
       applyLanguage(elLang.value);
     });
 
-    openBtn?.addEventListener('click', openSettingsDialog);
-    closeBtn?.addEventListener('click', closeSettingsDialog);
-    dialog?.addEventListener('close', () => setActiveTab(previousActiveTab || 'scene'));
+    // Event delegation agar tombol Settings tetap bekerja walau DOM diperbarui
+    document.addEventListener('click', (event) => {
+      const openTarget = event.target.closest('#openSettingsButton, .top-tab[data-tab="settings"]');
+      if (openTarget) {
+        event.preventDefault();
+        openSettingsDialog();
+        return;
+      }
 
-    saveBtn?.addEventListener('click', () => {
-      const next = {
-        language: elLang?.value === 'en' ? 'en' : 'id',
-        jitterPreset: Number(elJitter?.value ?? defaultSettings.jitterPreset),
-        browserGain: Number(elGain?.value ?? defaultSettings.browserGain),
-        autoResume: Boolean(elAutoResume?.checked),
-        splitWeight: Number(elSplit?.value ?? defaultSettings.splitWeight),
-        homeUrl: String(elHomeUrl?.value ?? defaultSettings.homeUrl),
-        activeUsbProfileKey: String(elUsbProfile?.value ?? '')
-      };
-      saveSettings(next);
-      applySettingsToApp(next, true);
-      closeSettingsDialog();
-      showToast(window.getMixerText('settingsSavedToast'));
+      if (event.target.closest('#closeSettingsButton')) {
+        event.preventDefault();
+        closeSettingsDialog();
+        return;
+      }
+
+      if (event.target.closest('#saveSettingsButton')) {
+        event.preventDefault();
+        const next = {
+          language: elLang?.value === 'en' ? 'en' : 'id',
+          jitterPreset: Number(elJitter?.value ?? defaultSettings.jitterPreset),
+          browserGain: Number(elGain?.value ?? defaultSettings.browserGain),
+          autoResume: Boolean(elAutoResume?.checked),
+          splitWeight: Number(elSplit?.value ?? defaultSettings.splitWeight),
+          homeUrl: String(elHomeUrl?.value ?? defaultSettings.homeUrl),
+          activeUsbProfileKey: String(elUsbProfile?.value ?? '')
+        };
+        saveSettings(next);
+        applySettingsToApp(next, true);
+        closeSettingsDialog();
+        showToast(window.getMixerText('settingsSavedToast'));
+      }
     });
+
+    dialog?.addEventListener('close', () => setActiveTab(previousActiveTab || 'scene'));
 
     resetBtn?.addEventListener('click', () => {
       saveSettings(defaultSettings);
